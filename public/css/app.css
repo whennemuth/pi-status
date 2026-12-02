@@ -2227,3 +2227,39 @@ button.app-user:focus-visible {
 .app-action-form[data-route-editor] {
     max-width: 52rem;
 }
+
+.config-overview {
+    margin-bottom: 1rem;
+    font-size: 0.875rem;
+}
+
+.config-overview p + p {
+    margin-top: 0.5rem;
+}
+
+/* How the approver directory stocks a role: the people it lists */
+.plate-chip-stock {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.375rem;
+    border-radius: var(--hp-radius-sm);
+    background-color: var(--hp-surface-muted);
+    color: var(--hp-text-secondary);
+    font-size: 0.75rem;
+}
+
+.plate-chip-unstocked {
+    background-color: rgba(var(--hp-warning-rgb), 0.12);
+    color: var(--hp-warning);
+}
+
+/* The approver directory, a group of rows per role */
+.config-group-row th {
+    background-color: var(--hp-surface-muted);
+    font-weight: 600;
+}
+
+.config-group-row th > * + * {
+    margin-left: 0.5rem;
+}

@@ -10,7 +10,7 @@ anyone's.
 flowchart LR
   deploy(["Deployment"]) --> seed["The first Admin and the approver<br/>directory are loaded from the<br/>landscape's settings, once"]
   seed --> or["You give the Office of Research<br/>staff the OR staffer role"]
-  or --> dir["They keep the approver directory,<br/>plates and settings current"]
+  or --> dir["They keep the approver directory,<br/>routing templates and settings current"]
   classDef you fill:#dbe8f6,stroke:#2c5a8c,stroke-width:2px,color:#1f2328
   classDef other fill:#f1f2f4,stroke:#8c959f,color:#1f2328
   class or you

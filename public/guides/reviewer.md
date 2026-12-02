@@ -101,6 +101,7 @@ requirement is unmet.
 | Endorse or decline (with a reason), and change your own action | Application detail |
 | Add requirements, and mark them met or unmet | Application detail |
 | Return an application for revision | Application detail |
+| As the chair or director, attach the letter of recommendation to a draft from your unit | Application detail (your unit's applications are on Home) |
 
 ## What you can't do, and who can
 
@@ -112,3 +113,4 @@ requirement is unmet.
 | Approve or deny | That's the final decision | The **final approver** |
 | Change the route, or remove someone's decline | A decline can only be retracted by the reviewer who made it | An **OR staffer** changes routes; no one removes a decline |
 | Act for someone else | Your endorsement is your signature | A **delegate** set up in the approver directory acts under their own name |
+| Review an application about yourself, even when its route names you (say, as chair) | No one decides their own case | The other reviewers; your step comes up unassigned, and an **OR staffer** assigns someone else |

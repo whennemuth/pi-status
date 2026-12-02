@@ -5,7 +5,8 @@
 import { Application, Category, Person, Precheck, Stage } from '../domain/Application';
 import { Configuration, ConfigurationKind, Organization } from '../domain/Configuration';
 import { Grant, HuronPiStatus, ShownState } from '../domain/Grant';
-import { ActionInput, ApplicationAction, Viewer } from '../domain/Workflow';
+import { ProposedRoute } from '../domain/Routes';
+import { ActionInput, ApplicationAction, ApplicationChanges, Viewer } from '../domain/Workflow';
 
 /** A unit in the approver directory: a department or a university-wide center, and who fills its roles */
 export type Unit = {
@@ -48,6 +49,10 @@ export type ApplicationView = {
   /** buPrincipal → display name, for everyone the record mentions */
   names: Record<string, string>;
   openStage: number;
+  /** The criteria whose answers say they aren't met, shown to reviewers (not a reason it can't be submitted) */
+  concerns: string[];
+  /** The viewer is the applicant: they take no part in deciding it (conflict of interest) */
+  viewerIsApplicant: boolean;
 };
 
 export type NewApplication = {
@@ -59,14 +64,7 @@ export type NewApplication = {
   notFound?: { name: string; email: string; unit: string; explanation: string };
 };
 
-export type ApplicationChanges = {
-  category?: Category;
-  answers?: Record<string, string>;
-  /** Mock uploads: only the file names are kept */
-  attach?: { kind: 'letter' | 'cv' | 'other'; name: string }[];
-  /** Dispute a "not eligible" pre-check */
-  dispute?: string;
-};
+export type { ApplicationChanges } from '../domain/Workflow';
 
 export class ServiceError extends Error {
   constructor(message: string, readonly code: 'NOT_FOUND' | 'FORBIDDEN' | 'INVALID') {
@@ -84,6 +82,8 @@ export interface ApplicationService {
   /** Delete a draft that was never submitted */
   remove(id: string, viewer: Viewer): Promise<void>;
   act(id: string, action: ApplicationAction, input: ActionInput, viewer: Viewer): Promise<ApplicationView>;
+  /** A route change proposal: the application's route with another plate swapped in for the steps no one has acted on */
+  routeFromPlate(id: string, plate: string, viewer: Viewer): Promise<ProposedRoute>;
 }
 
 /** A person found by search */
@@ -106,6 +106,8 @@ export interface DirectoryService {
   submitterUnits(buPrincipal: string): Promise<string[]>;
   /** The people the person is a delegate for */
   delegateFor(buPrincipal: string): Promise<string[]>;
+  /** The units the person is the chair or center director of, themselves or as a delegate */
+  chairUnits(buPrincipal: string): Promise<string[]>;
   /** The submitters the directory lists for a unit */
   submittersOf(unit: string): string[];
   /** A route for an application being submitted: from the plate its pairings choose, filled from the directory */

@@ -38,7 +38,8 @@ look at, and one that stops the application.
 2. **Read the pre-check result.** It's guidance from HR data and can be wrong:
    - **Appears to be a PI already**: their appointment probably carries PI status, so no application is needed.
    - **Not eligible**: the policy gives people in class (b) no PI privileges, so the application can't be submitted.
-     If the data is wrong, dispute it with an explanation; an OR staffer then decides.
+     If the data is wrong, dispute it with an explanation; an OR staffer then decides. If they find the person may
+     not apply, you see why, and can dispute again with more to show.
    - **May apply**: the app preselects the likely category, so the form shows the right sections.
 3. **Fill in the form.** Section 1 (the applicant), Section 2 (the criteria), and Section 3 (postdocs only) or
    Section 4 (administrative staff only) when they apply. Choose **blanket** (five years) or **one-time** (one project)

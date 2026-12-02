@@ -1,19 +1,8 @@
-import { Viewer } from '../src/domain/Workflow';
-import { StaticRoleCatalog } from '../src/platform/authorization/RoleCatalog';
 import { OfflineConfiguration } from '../src/services/offline/OfflineConfiguration';
 import { OfflineApplications, OfflineDirectory, OfflinePeople } from '../src/services/offline/OfflineServices';
 import { OfflineReports, OfflineStatus } from '../src/services/offline/OfflineStatus';
-import { PEOPLE, SAMPLE_DIRECTORY } from '../src/services/offline/SampleData';
-
-const catalog = new StaticRoleCatalog();
-
-const viewer = (buPrincipal: string, roles: string[], impersonating = false): Viewer => ({
-  buPrincipal,
-  actions: [...new Set(['Preparer', ...roles].flatMap(name => catalog.getRole(name)!.actions()))],
-  submitterFor: SAMPLE_DIRECTORY.entries.filter(e => e.role === 'submitter' && e.buPrincipal === buPrincipal).map(e => e.org),
-  delegateFor: SAMPLE_DIRECTORY.delegations.filter(d => d.delegate === buPrincipal).map(d => d.for),
-  impersonating
-});
+import { PEOPLE } from '../src/services/offline/SampleData';
+import { viewer } from './SampleViewers';
 
 const buid = (buPrincipal: string) => PEOPLE.find(p => p.buPrincipal === buPrincipal)!.buid;
 
@@ -89,5 +78,18 @@ describe('the reports', () => {
   it('are refused without reports:read', async () => {
     const { reports } = services();
     await expect(reports.report(viewer('petunia', ['Submitter']))).rejects.toThrow(/reports/);
+  });
+});
+
+describe('the emails a route change sends', () => {
+  it('tell those it puts in the open stage it waits on them, and those it takes off that it no longer does', async () => {
+    const { applications, configuration } = services();
+    const elmer = viewer('elmer', ['ORStaffer']);
+    const view = await applications.get('PIR00000102', elmer);
+    const route = view.application.route.map(stage => ({ steps: stage.steps.map(({ id, role, assignee }) => ({ id, role, assignee })) }));
+    route[0].steps[1].assignee = { kind: 'person', buPrincipal: 'sylvester', name: 'Sylvester the Cat' };
+    await applications.act('PIR00000102', 'change-route', { route, reason: 'The dean is away' }, elmer);
+    const sent = (await configuration.notifications.list()).map(n => [n.template, n.to]);
+    expect(sent).toEqual(expect.arrayContaining([['removed-from-route', ['Tweety Bird']], ['awaiting', ['Sylvester the Cat']]]));
   });
 });

@@ -5,7 +5,8 @@
  */
 import { Application, Person, Precheck, Stage } from '../../domain/Application';
 import { DirectoryConfig, Organization, Pairing, PlatesConfig, classify } from '../../domain/Configuration';
-import { DEFAULT_ELIGIBILITY, DEFAULT_PLATES } from '../../domain/DefaultConfiguration';
+import { toConditions } from '../../domain/Conditions';
+import { DEFAULT_CONDITIONS, DEFAULT_ELIGIBILITY, DEFAULT_PLATES } from '../../domain/DefaultConfiguration';
 import { Grant } from '../../domain/Grant';
 import { Unit } from '../ServiceTypes';
 
@@ -192,7 +193,7 @@ const approved = (params: {
   }));
   application.decision = {
     outcome: 'Approved', at: at(params.effective), by: 'yosemite', effectiveDate: params.effective, expirationDate: params.expires,
-    conditions: params.conditions ?? []
+    conditions: toConditions(params.conditions ?? [], DEFAULT_CONDITIONS)
   };
   return application;
 };
@@ -243,6 +244,16 @@ export const sampleApplications = (routeFor: (a: Application) => Stage[]): Appli
     extra: {
       sentToSubmitters: true,
       precheck: { ...samplePrecheck(personByPrincipal('pepe')!), dispute: { explanation: 'His visiting appointment ended in June; he is now a Research Scholar. HR hasn\'t updated his record.', by: 'marvin' } }
+    }
+  }),
+  // A submitter's own application ("Prepare for Myself"), sent to her department: as Gadgetry's only submitter she
+  // can't submit it, so the chair (Hector) attaches the letter and submits; she takes no part in deciding it
+  sample({
+    id: 'PIR00000107', applicant: 'petunia', preparer: 'petunia', status: 'Draft', approvalType: 'blanket', created: '2026-11-30', routeFor,
+    answers: { a1: 'yes', supervisorName: 'Hector the Bulldog', supervisorEmail: 'hector@example.edu' },
+    extra: {
+      sentToSubmitters: true,
+      attachments: [{ id: 'A1', kind: 'cv', name: 'Petunia Pig CV.pdf', uploadedBy: 'petunia', uploadedAt: at('2026-11-30', '10:00'), version: 1 }]
     }
   })
 ];
@@ -297,7 +308,7 @@ export const grantFrom = (application: Application, inHuron: boolean, now: strin
   ...(application.answers.projectTitle && application.approvalType === 'one-time' && { project: application.answers.projectTitle }),
   effectiveDate: application.decision!.effectiveDate!,
   expirationDate: application.decision!.expirationDate,
-  conditions: application.decision!.conditions ?? [],
+  conditions: (application.decision!.conditions ?? []).map(condition => condition.text),
   state: 'Active',
   ...(application.renews && { renews: application.renews }),
   huron: inHuron

@@ -86,13 +86,17 @@ flowchart LR
   you["You prepare your own application:<br/>your details, CV, the form"] --> other["Another submitter for your unit,<br/>or the chair or director"]
   other --> letter["attaches the letter<br/>(you never see it)"]
   letter --> sub["and submits it"]
+  sub --> decide["Others review and decide it:<br/>you take no part"]
   classDef you fill:#dbe8f6,stroke:#2c5a8c,stroke-width:2px,color:#1f2328
   classDef other fill:#f1f2f4,stroke:#8c959f,color:#1f2328
   class you you
-  class other,letter,sub other
+  class other,letter,sub,decide other
 ```
 
-The department still vouches for you, as the policy intends.
+When it's ready, send it to your department. The department still vouches for you, as the policy intends: if you're
+your unit's only submitter, the chair or director submits it. And since no one decides their own case, you take no part
+in deciding it, whatever your roles: you can't submit, withdraw or reopen it, and if you also review or decide
+applications, you don't review or decide this one.
 
 ## What you can't do, and who can
 
@@ -102,4 +106,5 @@ The department still vouches for you, as the policy intends.
 | Endorse, decline or decide an application | Those are the reviewers' and final approver's signatures | **Reviewers** and the **final approver** |
 | Submit an application whose pre-check says "not eligible" | The policy gives class (b) no PI privileges | An **OR staffer** can confirm a disputed classification |
 | See or attach the letter on your own application | Applicants never see their letter | Another **submitter**, or the chair or director |
+| Submit, withdraw or reopen your own application | No one decides their own case | Another **submitter** for your unit |
 | Change who reviews an application | Routes are set by the Office of Research | An **OR staffer** |

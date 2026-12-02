@@ -8,14 +8,17 @@ import {
   CONFIGURATION_KINDS, Configuration, ConfigurationError, ConfigurationKind, SELF_ASSIGNMENT_REFUSED, ancestry, validateConfiguration
 } from '../../domain/Configuration';
 import { DEFAULT_CONDITIONS, DEFAULT_DURATIONS, DEFAULT_ELIGIBILITY, DEFAULT_EMAILS } from '../../domain/DefaultConfiguration';
-import { Viewer } from '../../domain/Workflow';
+import { APP_ACTOR, Viewer } from '../../domain/Workflow';
 import {
   ConfigurationService, ConfigurationView, Notification, NotificationService, OrganizationService, ServiceError
 } from '../ServiceTypes';
 import { ORGANIZATIONS, PEOPLE, SAMPLE_DIRECTORY, SAMPLE_PAIRINGS, SAMPLE_PLATES } from './SampleData';
 
-export const sampleNames = (): Record<string, string> =>
-  Object.fromEntries(PEOPLE.filter(p => p.buPrincipal).map(p => [p.buPrincipal!, p.name]));
+/** Display names by buPrincipal, and the app itself (the actor of what it does on its own, like skipping a step) */
+export const sampleNames = (): Record<string, string> => ({
+  ...Object.fromEntries(PEOPLE.filter(p => p.buPrincipal).map(p => [p.buPrincipal!, p.name])),
+  [APP_ACTOR]: 'The app'
+});
 
 /** Fill a template's {{placeholders}}; an unknown one is left empty */
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? '');

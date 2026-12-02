@@ -123,7 +123,7 @@ class HomePage {
         try {
             const [{ applications }, { categories }] = await Promise.all([ApplicationsApi.list(), ApplicationsApi.formDefinition()]);
             const waiting = applications.filter(a => a.waitingOnViewer);
-            const mine = applications.filter(a => !a.waitingOnViewer && (a.relation.includes('preparer') || a.relation.includes('submitter')));
+            const mine = applications.filter(a => !a.waitingOnViewer && (['preparer', 'submitter', 'chair'].some(r => a.relation.includes(r))));
             if (waiting.length) {
                 this.waiting.innerHTML = applicationTable(waiting, categories);
             } else {

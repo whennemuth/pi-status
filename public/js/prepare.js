@@ -148,11 +148,14 @@ class PreparePage {
             'with-approval': ['success', 'This person may apply with approval. The likely category is selected below.'],
             'not-found': ['warning', 'Not in BU\'s HR records or Huron: allowed only for a faculty member whose appointment starts in the future. An OR staffer must confirm them before it can be submitted.']
         }[p.class];
-        const dispute = p.dispute
-            ? `<p class="mb-0 mt-2">Explanation: ${Html.escape(p.dispute.explanation)}. ${p.dispute.confirmedBy ? `Confirmed by ${Html.escape(this.view.names[p.dispute.confirmedBy] || p.dispute.confirmedBy)}.` : 'Waiting for an OR staffer to confirm.'}</p>`
-            : p.class === 'not-eligible'
-                ? `<form class="app-inline-form mt-2" data-form="dispute"><input class="form-control form-control-sm" name="dispute" placeholder="Why the records are wrong" required><button class="btn btn-sm btn-outline-danger" type="submit">Dispute</button></form>`
-                : '';
+        const name = (buPrincipal) => Html.escape(this.view.names[buPrincipal] || buPrincipal);
+        const d = p.dispute;
+        const disputeForm = `<form class="app-inline-form mt-2" data-form="dispute"><input class="form-control form-control-sm" name="dispute" placeholder="Why the records are wrong" required><button class="btn btn-sm btn-outline-danger" type="submit">${d ? 'Dispute again' : 'Dispute'}</button></form>`;
+        const dispute = d
+            ? `<p class="mb-0 mt-2">Explanation: ${Html.escape(d.explanation.replace(/[.\s]+$/, ''))}. ${d.confirmedBy ? `Confirmed by ${name(d.confirmedBy)}.`
+                : d.rejectedBy ? `<strong>${name(d.rejectedBy)} found they may not apply:</strong> ${Html.escape(d.rejection)}` : 'Waiting for an OR staffer to confirm.'}</p>`
+              + (d.rejectedBy && p.class === 'not-eligible' ? disputeForm : '')
+            : p.class === 'not-eligible' ? disputeForm : '';
         return `<div class="alert alert-${text[0]} app-notice"><strong>Pre-check:</strong> ${Html.escape(p.basis)}. ${text[1]}${dispute}</div>`;
     }
 
@@ -212,7 +215,7 @@ class PreparePage {
     }
 
     /**
-     * Who the application would go to on submission, from the plate the pairings choose and the approver directory
+     * Who the application would go to on submission, from the plate (routing template) the pairings choose and the approver directory
      * (stubbed: the real lookup walks Huron's organization tree up from the applicant's department)
      */
     async renderRoutePreview(category, approvalType) {
@@ -229,7 +232,7 @@ class PreparePage {
                 <section class="page-section">
                     <h2 class="section-title">Who this application goes to</h2>
                     <div class="surface">
-                        <p class="form-text">On submission, from the ${Html.escape(plate)} plate and the approver directory for ${Html.escape(unit.name)}${unit.school ? `, ${Html.escape(unit.school.name)}` : ''}. Reviewers in a stage act together; stages act in order.</p>
+                        <p class="form-text">On submission, routed by the Office of Research's "${Html.escape(plate)}" routing template, with the people the approver directory lists for ${Html.escape(unit.name)}${unit.school ? `, ${Html.escape(unit.school.name)}` : ''}. Reviewers in a stage act at the same time, in any order; stages follow one another.</p>
                         <ol class="app-stages">${route.map((stage, i) => `
                             <li class="app-stage app-stage-later"><div class="app-stage-label">Stage ${i + 1}</div>
                             <ul class="app-steps">${stage.steps.map(s => `<li class="app-step"><span class="app-step-role">${Html.escape(s.role)}</span>

@@ -73,13 +73,17 @@ export class RoutePermissions {
     { pattern: /^\/api\/applications\/[A-Z0-9-]+$/, methods: { GET: read('application:prepare'), PUT: change('application:prepare'), DELETE: change('application:prepare') } },
     // Sending a draft to the submitters; reopening (a withdrawn one by its submitter, a denied one by the final approver)
     { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(send|reopen)$/, methods: { POST: change('application:prepare') } },
-    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(submit|withdraw)$/, methods: { POST: change('application:submit') } },
+    // Submitting is a unit submitter's, or, for a submitter's own application, the chair's or director's (who hold no
+    // Submitter role): the gate lets anyone signed in ask, and the workflow rules decide
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/submit$/, methods: { POST: change('application:prepare') } },
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/withdraw$/, methods: { POST: change('application:submit') } },
     {
       pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(endorse|decline|retract|return|add-requirement|mark-requirement|waive-requirement)$/,
       methods: { POST: change('application:review') }
     },
     { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(approve|deny)$/, methods: { POST: change('application:decide') } },
-    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(confirm-dispute|change-route)$/, methods: { POST: change('application:administer') } },
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(confirm-dispute|reject-dispute|change-route)$/, methods: { POST: change('application:administer') } },
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/route-from-plate$/, methods: { GET: read('application:administer') } },
     // One person's PI status; a renewal is the department's (its submitters, or the Office of Research)
     { pattern: /^\/api\/status\/[A-Z0-9-]+$/, methods: { GET: read('application:prepare') } },
     { pattern: /^\/api\/status\/[A-Z0-9-]+\/renew$/, methods: { POST: change('application:prepare') } },

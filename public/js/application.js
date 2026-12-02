@@ -19,6 +19,7 @@ class ApplicationPage {
         withdraw: { label: 'Withdraw', icon: 'fa-box-archive', style: 'outline-secondary', asks: 'optional-reason', prompt: 'Why is it withdrawn? (optional)' },
         reopen: { label: 'Reopen', icon: 'fa-folder-open', style: 'outline-secondary', asks: 'optional-reason', prompt: 'Why is it reopened?' },
         'confirm-dispute': { label: 'Confirm the applicant may apply', icon: 'fa-user-check', style: 'outline-primary' },
+        'reject-dispute': { label: 'They may not apply', icon: 'fa-user-xmark', style: 'outline-danger', asks: 'reason', prompt: 'Why may they not apply? The preparer sees this.' },
         'change-route': { label: 'Change route', icon: 'fa-route', style: 'outline-secondary', asks: 'route' },
         delete: { label: 'Delete draft', icon: 'fa-trash', style: 'outline-danger' }
     };
@@ -29,6 +30,14 @@ class ApplicationPage {
         this.shownId = undefined;
         this.content.addEventListener('click', event => this.onClick(event));
         this.content.addEventListener('submit', event => this.onSubmit(event));
+        this.content.addEventListener('change', event => {
+            const input = event.target.closest('[data-attach-letter]');
+            if (input && input.files.length) {
+                ApplicationsApi.update(this.view.application.id, { attach: [{ kind: 'letter', name: input.files[0].name }] })
+                    .then(view => this.render(view))
+                    .catch(error => this.showError(error));
+            }
+        });
     }
 
     async show(id) {
@@ -77,6 +86,8 @@ class ApplicationPage {
                 </div>
             </header>
             ${this.noticesHtml(a)}
+            ${this.selfHtml(view)}
+            ${this.concernsHtml(view)}
             ${this.actionsHtml(view, can)}
             ${a.route.length ? this.routeHtml(a, view) : ''}
             ${this.requirementsHtml(a, can)}
@@ -94,7 +105,7 @@ class ApplicationPage {
         }
         const decline = a.route.flatMap(s => s.steps).find(s => s.action === 'declined');
         if (decline) {
-            notices.push(['danger', 'fa-xmark', `<strong>Declined by the ${Html.escape(decline.role)}</strong> (${Html.escape(this.name(decline.actedBy))}): ${Html.escape(String(decline.reason).replace(/[.s]+$/, ''))}. It can't be approved until they retract it.`]);
+            notices.push(['danger', 'fa-xmark', `<strong>Declined by the ${Html.escape(decline.role)}</strong> (${Html.escape(this.name(decline.actedBy))}): ${Html.escape(String(decline.reason).replace(/[.\s]+$/, ''))}. It can't be approved until they retract it.`]);
         }
         if (a.deadlineWarning) {
             notices.push(['warning', 'fa-clock', 'Submitted less than a month before the Proposal Summary Form date the policy asks for.']);
@@ -103,7 +114,9 @@ class ApplicationPage {
             const d = a.precheck.dispute;
             notices.push([d && d.confirmedBy ? 'info' : 'warning', 'fa-user-shield',
                 `<strong>Pre-check:</strong> ${Html.escape(a.precheck.basis)}.` +
-                (d ? ` Explanation: ${Html.escape(d.explanation)}. ${d.confirmedBy ? `Confirmed by ${Html.escape(this.name(d.confirmedBy))}.` : 'Waiting for an OR staffer to confirm.'}` : '')]);
+                (d ? ` Explanation: ${Html.escape(d.explanation.replace(/[.\s]+$/, ''))}. ${d.confirmedBy ? `Confirmed by ${Html.escape(this.name(d.confirmedBy))}.`
+                    : d.rejectedBy ? `${Html.escape(this.name(d.rejectedBy))} found they may not apply: ${Html.escape(d.rejection)}`
+                    : 'Waiting for an OR staffer to confirm.'}` : '')]);
         }
         if (a.precheck.class === 'not-found' && App.can('application:administer') && App.mayChange) {
             notices.push(['info', 'fa-envelope', `Not in BU's systems yet, so they have no BU login. <button type="button" class="btn btn-sm btn-outline-primary ms-2" data-invite>Send an invitation</button>`]);
@@ -113,6 +126,25 @@ class ApplicationPage {
         }
         return notices.map(([tone, icon, html]) =>
             `<div class="alert alert-${tone} app-notice" role="status"><i class="fas ${icon} me-2" aria-hidden="true"></i>${html}</div>`).join('');
+    }
+
+    /**
+     * Conflict of interest: told to the applicant when they look at their own application, so the missing buttons
+     * have a reason. They may still prepare and edit it; the department and the reviewers do the rest.
+     */
+    selfHtml(view) {
+        if (!view.viewerIsApplicant) return '';
+        return `<div class="alert alert-info app-notice" role="status"><i class="fas fa-user-lock me-2" aria-hidden="true"></i>
+            <strong>This application is about you,</strong> so you take no part in deciding it, whatever your roles: another
+            submitter for your unit, or the chair or director, attaches the letter and submits it, and others review and
+            decide it. If the route names you, an OR staffer assigns someone else.</div>`;
+    }
+
+    /** The criteria the department's answers say aren't met: not a bar to submitting, but for the reviewers to weigh */
+    concernsHtml(view) {
+        if (!view.concerns || !view.concerns.length) return '';
+        return `<div class="alert alert-warning app-notice" role="status"><i class="fas fa-triangle-exclamation me-2" aria-hidden="true"></i><strong>The answers say these criteria aren't met:</strong>
+            <ul class="mb-0">${view.concerns.map(c => `<li>${Html.escape(c)}</li>`).join('')}</ul></div>`;
     }
 
     actionsHtml(view, can) {
@@ -172,7 +204,7 @@ class ApplicationPage {
             return `
                 <li class="app-requirement">
                     ${Html.badge(r.status, tone)}
-                    <span class="app-requirement-text">${Html.escape(r.text)}</span>
+                    <span class="app-requirement-text">${Html.escape(r.text)}${r.fromPicklist ? ` ${Html.tag('From the picklist')}` : ''}</span>
                     <span class="secondary">added by ${Html.escape(this.name(r.addedBy))}</span>
                     ${r.waiverReason ? `<div class="app-step-reason">Waived: ${Html.escape(r.waiverReason)}</div>` : ''}
                     ${marks}
@@ -204,7 +236,7 @@ class ApplicationPage {
                     <p>${AppText.status(d.outcome)} by ${Html.escape(this.name(d.by))}, ${Html.escape(AppText.dateTime(d.at))}</p>
                     ${d.effectiveDate ? `<p>Effective ${Html.escape(AppText.date(d.effectiveDate))}${d.expirationDate ? `, expires ${Html.escape(AppText.date(d.expirationDate))}` : ''}</p>` : ''}
                     ${d.reason ? `<p>Reason: ${Html.escape(d.reason)}</p>` : ''}
-                    ${d.conditions && d.conditions.length ? `<p>Conditions of approval:</p><ul>${d.conditions.map(c => `<li>${Html.escape(c)}</li>`).join('')}</ul>` : ''}
+                    ${d.conditions && d.conditions.length ? `<p>Conditions of approval:</p><ul>${d.conditions.map(c => `<li>${Html.escape(c.text || c)}${c.fromPicklist ? ` ${Html.tag('From the picklist')}` : ''}</li>`).join('')}</ul>` : ''}
                 </div>
             </section>`;
     }
@@ -238,7 +270,23 @@ class ApplicationPage {
                     ${rows ? `<div class="table-responsive"><table class="table data-table"><thead><tr><th>Kind</th><th>File</th><th>Version</th><th>By</th><th>On</th></tr></thead><tbody>${rows}</tbody></table></div>`
                         : '<p class="secondary p-3 mb-0">None attached yet.</p>'}
                 </div>
+                ${this.letterHtml()}
             </section>`;
+    }
+
+    /**
+     * The chair or director may attach the letter of recommendation without being able to edit the application, so
+     * the slot is offered here (preparers and submitters attach documents on the Prepare page)
+     */
+    letterHtml() {
+        const can = (action) => this.view.allowed.includes(action) && App.mayChange;
+        if (!can('attach-letter') || can('edit')) return '';
+        return `
+            <div class="surface mt-2">
+                <label class="form-label" for="chairLetter">Letter of recommendation</label>
+                <input id="chairLetter" class="form-control form-control-sm" type="file" data-attach-letter>
+                <p class="form-text mb-0">As the chair or director you may attach the letter; a unit submitter submits the application. In this mockup only the file's name is kept.</p>
+            </div>`;
     }
 
     eventsHtml(a) {
@@ -391,16 +439,30 @@ class RouteEditor {
         this.submit = submit;
         this.cancel = cancel;
         this.open = view.openStage;
-        this.stages = view.application.route.map((stage, i) => ({
-            complete: i < view.openStage,
-            steps: stage.steps.map(step => ({ id: step.id, role: step.role, kind: step.kind, assignee: step.assignee, acted: !!step.action || !!step.skipped }))
-        }));
+        this.loadRoute(view.application.route.map(stage => ({ steps: stage.steps })));
         this.picking = undefined;
         holder.addEventListener('click', this.onClick = (event) => this.click(event));
         holder.addEventListener('input', this.onInput = (event) => this.input(event));
         holder.addEventListener('change', this.onChange = (event) => this.change(event));
         holder.addEventListener('submit', this.onSubmit = (event) => this.send(event));
         this.render();
+    }
+
+    /**
+     * Load a route to edit: the application's own, or a proposal with another plate swapped in. A step already on the
+     * route keeps whether its reviewer has acted; a stage is complete when it holds the same steps as a completed one.
+     */
+    loadRoute(route) {
+        const original = this.view.application.route;
+        const steps = new Map(original.flatMap(stage => stage.steps).map(step => [step.id, step]));
+        const ids = (stage) => stage.steps.map(step => step.id).sort().join(',');
+        this.stages = route.map((stage, i) => ({
+            complete: i < this.open && !!original[i] && ids(original[i]) === ids(stage),
+            steps: stage.steps.map(step => {
+                const known = step.id && steps.get(step.id);
+                return { id: step.id, role: step.role, kind: known ? known.kind : 'review', assignee: step.assignee, acted: !!known && (!!known.action || !!known.skipped) };
+            })
+        }));
     }
 
     /** Stages a step may move to: open or later, never the final approver's */
@@ -436,6 +498,13 @@ class RouteEditor {
                 <ol class="route-edit-stages">
                     ${this.stages.map((stage, i) => `<li><div class="app-stage-label">${stageLabel(i)}</div><ul class="app-steps">${stage.steps.map((step, j) => stepRow(step, i, j)).join('')}</ul></li>`).join('')}
                 </ol>
+                ${(this.form.plates || []).length ? `
+                <div class="route-edit-add">
+                    <span class="form-label mb-0">Start from a plate (routing template):</span>
+                    <select class="form-select form-select-sm" data-route-plate aria-label="Plate">${this.form.plates.map(p => `<option value="${Html.escape(p.id)}">${Html.escape(p.name)}</option>`).join('')}</select>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-route-swap>Swap it in</button>
+                    <span class="form-text">Replaces the steps no one has acted on; you can still adjust it.</span>
+                </div>` : ''}
                 <div class="route-edit-add">
                     <span class="form-label mb-0">Add a step:</span>
                     <select class="form-select form-select-sm" data-route-add-role aria-label="Role">${roles.map(r => `<option value="${Html.escape(r.id)}">${Html.escape(r.label)}</option>`).join('')}</select>
@@ -521,6 +590,17 @@ class RouteEditor {
         if (t.closest('[data-route-unpick]')) {
             this.picking = undefined;
             return this.render();
+        }
+        if (t.closest('[data-route-swap]')) {
+            const plate = this.holder.querySelector('[data-route-plate]').value;
+            fetchSectionData(`/api/applications/${encodeURIComponent(this.view.application.id)}/route-from-plate?plate=${encodeURIComponent(plate)}`)
+                .then(({ route }) => {
+                    this.loadRoute(route);
+                    this.picking = undefined;
+                    this.render();
+                })
+                .catch(error => this.message(error.message));
+            return;
         }
         if (t.closest('[data-route-office]')) {
             return this.place({ kind: 'role', role: 'ORStaffer', name: 'Office of Research' });

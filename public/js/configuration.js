@@ -177,8 +177,12 @@ class ConfigurationPage {
         const onPlate = plate.stages.flat();
         const chip = (role, stage) => {
             const r = this.roleOf(role);
+            // How the approver directory stocks the dish: how many people it lists for the role
+            const stock = r.fill === 'directory' ? this.stockOf(role) : undefined;
+            const stockHtml = stock === undefined ? ''
+                : `<span class="plate-chip-stock${stock ? '' : ' plate-chip-unstocked'}" title="${stock ? `${stock} ${stock === 1 ? 'person' : 'people'} in the approver directory` : 'No one in the approver directory fills it yet'}"><i class="fas fa-user" aria-hidden="true"></i>${stock}</span>`;
             return `<span class="plate-chip ${r.locked ? 'plate-chip-locked' : ''}" draggable="true" data-role="${Html.escape(role)}" data-from="${stage}">
-                ${r.locked ? '<i class="fas fa-lock" title="Every plate includes it" aria-label="Locked"></i>' : ''}${Html.escape(r.label)}
+                ${r.locked ? '<i class="fas fa-lock" title="Every plate includes it" aria-label="Locked"></i>' : ''}${Html.escape(r.label)}${stockHtml}
                 ${stage === 'buffet'
                     ? `<button type="button" class="plate-chip-button" data-chip-move="${Html.escape(role)}" data-from="buffet" data-by="0" title="Add to the last stage" aria-label="Add ${Html.escape(r.label)}"><i class="fas fa-plus"></i></button>`
                     : `<button type="button" class="plate-chip-button" data-chip-move="${Html.escape(role)}" data-from="${stage}" data-by="-1" title="Earlier stage" aria-label="Move ${Html.escape(r.label)} to an earlier stage" ${stage === 0 ? 'disabled' : ''}><i class="fas fa-chevron-left"></i></button>
@@ -188,6 +192,22 @@ class ConfigurationPage {
         };
         const buffet = config.buffet.filter(r => r.id !== 'final' && !onPlate.includes(r.id));
         return `
+            <div class="surface config-overview">
+                <h3 class="app-answers-heading mt-0">Plates and the buffet: how routing works</h3>
+                <p>Think of routing as a buffet. Each dish on the <strong>buffet</strong> is a role that can review an application:
+                the chair or center director, the dean, the Provost, an OR staffer review, and any role you set out. The
+                <strong>approver directory</strong> stocks each dish: it lists who fills that role in which department, school or
+                the university as a whole (the number on a dish is how many people it lists). An OR staffer review is served by
+                any OR staffer.</p>
+                <p>A <strong>plate</strong> is a routing template: servings taken from the buffet and arranged into
+                <strong>stages</strong>. Roles in the same stage review at the same time, in any order; stages follow one
+                another; the final approver always comes last, alone. Dishes with a lock are on every plate, because the policy
+                or the form requires their signature.</p>
+                <p class="mb-0">When an application is submitted, the <strong>pairings</strong> choose its plate (the
+                <strong>default plate</strong> serves every application no pairing matches), and each serving is filled from the
+                directory with the person nearest the applicant's department. Editing a plate never changes an application
+                already submitted: each keeps its own copy of its route.</p>
+            </div>
             <div class="config-toolbar">
                 <label class="form-label mb-0" for="plateChoice">Plate</label>
                 <select id="plateChoice" class="form-select form-select-sm" data-plate-choice>
@@ -200,7 +220,7 @@ class ConfigurationPage {
             <div class="surface">
                 <label class="form-label" for="plateName">Name</label>
                 <input id="plateName" class="form-control form-control-sm config-narrow" ${this.bound(`plates.plates.${index}.name`)}>
-                <p class="form-text">Drag roles from the buffet into stages, or use the buttons on each role. Roles in a stage act together, in any order; stages act in order. The roles with a lock are on every plate.</p>
+                <p class="form-text">Drag dishes from the buffet into stages, or use the buttons on each one.</p>
                 <div class="plate-stages">
                     ${plate.stages.map((stage, i) => `
                         <div class="plate-stage" data-drop="${i}">
@@ -218,15 +238,50 @@ class ConfigurationPage {
                 <div class="plate-buffet" data-drop="buffet">
                     ${buffet.length ? buffet.map(r => chip(r.id, 'buffet')).join('') : '<span class="secondary">Every role is on this plate.</span>'}
                 </div>
-                <div class="app-inline-form mt-2">
-                    <input class="form-control form-control-sm config-narrow" data-buffet-label placeholder="A role to add to the buffet, e.g. Associate Dean for Research">
+                <h3 class="app-answers-heading">Set out a new dish</h3>
+                <p class="form-text">For a reviewing role the buffet doesn't have yet, such as an Associate Dean for Research. As
+                you type its name, the roles that already exist are listed, so you don't set out the same dish twice. Once it's
+                out, stock it on the Approver directory tab (who fills it where); a plate that serves an unstocked dish
+                gets an unassigned step for an OR staffer to fill.</p>
+                <div class="app-inline-form mt-0">
+                    <label class="visually-hidden" for="buffetLabel">The new role's name</label>
+                    <input id="buffetLabel" class="form-control form-control-sm config-narrow" data-buffet-label placeholder="The new role's name, e.g. Associate Dean for Research" autocomplete="off">
                     <select class="form-select form-select-sm config-narrow" data-buffet-fill aria-label="Who fills it">
-                        <option value="directory">Filled from the approver directory</option>
-                        <option value="office">Any OR staffer</option>
+                        <option value="directory">Stocked by the approver directory</option>
+                        <option value="office">Served by any OR staffer</option>
                     </select>
-                    <button type="button" class="btn btn-sm btn-outline-primary" data-buffet-add>Add to the buffet</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-buffet-add>Set it out</button>
                 </div>
+                <ul class="people-picker-matches mt-1" data-buffet-matches aria-live="polite"></ul>
             </div>`;
+    }
+
+    /** How many people the approver directory lists for a role (its stock), in the unsaved directory */
+    stockOf(roleId) {
+        return this.drafts.directory.entries.filter(entry => entry.role === roleId).length;
+    }
+
+    /** As a new role's name is typed: the roles that already exist with a name like it, and where each is */
+    matchRoles(input) {
+        const list = this.content.querySelector('[data-buffet-matches]');
+        const q = input.value.trim().toLowerCase();
+        if (!q) return list.replaceChildren();
+        const plate = this.currentPlate();
+        const stageOf = (id) => plate.stages.findIndex(stage => stage.includes(id));
+        const roles = [
+            ...this.drafts.plates.buffet.map(r => {
+                const where = r.id === 'final' ? 'always last on every plate'
+                    : stageOf(r.id) >= 0 ? `on this plate, in stage ${stageOf(r.id) + 1}`
+                    : 'on the buffet, not on this plate';
+                return { r, where, onBuffet: r.id !== 'final' && stageOf(r.id) < 0 };
+            }),
+            // In the directory but not a reviewer, so never on the buffet
+            { r: { id: 'submitter', label: 'Unit submitter' }, where: 'an approver directory role, but submitters don\'t review, so it isn\'t on the buffet' }
+        ].filter(({ r }) => r.label.toLowerCase().includes(q));
+        list.innerHTML = roles.length
+            ? roles.map(({ r, where, onBuffet }) => `<li><strong>${Html.escape(r.label)}</strong> <span class="secondary">${Html.escape(where)}</span>
+                ${onBuffet && !this.readOnly ? ` <button type="button" class="btn btn-link btn-sm" data-chip-move="${Html.escape(r.id)}" data-from="buffet" data-by="0">Serve it on this plate</button>` : ''}</li>`).join('')
+            : '<li class="secondary">No role by that name yet: set it out as a new dish.</li>';
     }
 
     movePlateRole(role, from, to) {
@@ -316,7 +371,7 @@ class ConfigurationPage {
             </tr>`).join('');
         const fallback = this.drafts.plates.plates.find(p => p.id === this.drafts.plates.defaultPlate);
         return `
-            <p class="section-description">On submission the first pairing whose facts all match chooses the plate; with no match, the default plate (${Html.escape(fallback ? fallback.name : '')}) applies. Keep the list short: pairings, not a rule engine.</p>
+            <p class="section-description">On submission the first pairing whose facts all match chooses the plate (the routing template built on the Plates tab); with no match, the default plate (${Html.escape(fallback ? fallback.name : '')}) applies. Keep the list short: pairings, not a rule engine.</p>
             <div class="surface surface-flush"><div class="table-responsive"><table class="table data-table config-table">
                 <thead><tr><th>#</th><th>Category</th><th>Approval</th><th>Unit type</th><th>Campus</th><th>Plate</th><th></th></tr></thead>
                 <tbody>${rows || '<tr><td colspan="7" class="secondary">No pairings: every application gets the default plate.</td></tr>'}</tbody>
@@ -328,25 +383,48 @@ class ConfigurationPage {
 
     directoryHtml() {
         const { entries, delegations } = this.drafts.directory;
-        const roles = [['submitter', 'Unit submitter'], ...this.drafts.plates.buffet.filter(r => r.fill === 'directory' || r.id === 'final').map(r => [r.id, r.label])];
+        const saved = this.view.plates.value.buffet.map(r => r.id);
+        // Every role the directory stocks: the unit submitters, every buffet role filled from the directory, and the
+        // final approver (and any role a row names that the buffet no longer has)
+        const roles = [
+            { id: 'submitter', label: 'Unit submitter', note: 'Submits applications for the unit; doesn\'t review' },
+            ...this.drafts.plates.buffet.filter(r => r.fill === 'directory' || r.id === 'final')
+                .map(r => ({ id: r.id, label: r.label, note: r.id === 'final' ? 'The final approver and designees, for the record (the Access page still grants the role)' : '' })),
+        ];
+        entries.filter(e => !roles.some(r => r.id === e.role)).forEach(e => roles.push({ id: e.role, label: e.role, note: 'Not on the buffet' }));
         const orgs = this.organizations.map(o => [o.code, `${o.name} (${o.kind})`]);
         const picker = (path) => `
             <div class="people-picker">
                 <input class="form-control form-control-sm" data-picker="${path}" value="${Html.escape(this.get(path) ? this.name(this.get(path)) : '')}" placeholder="Name" autocomplete="off">
                 <ul class="people-picker-matches" data-picker-matches="${path}"></ul>
             </div>`;
-        return `
-            <p class="section-description">Who fills each role, at which organization. A route looks for each role walking up from the applicant's department (department, then school, then the university), so a dean is listed once, at the school. Assigning the final approver or VPR role tells Admin, and you can't assign either to yourself. The organization list is a stub: the real one is Huron's organization tree.</p>
-            <div class="surface surface-flush"><div class="table-responsive"><table class="table data-table config-table">
-                <thead><tr><th>Role</th><th>Organization</th><th>Person</th><th></th></tr></thead>
-                <tbody>${entries.map((e, i) => `<tr>
-                    <td>${this.select(`directory.entries.${i}.role`, roles)}</td>
+        const remove = (path, i) => `<button type="button" class="btn btn-sm btn-outline-danger" data-list-remove="${path}" data-index="${i}" title="Remove" aria-label="Remove"><i class="fas fa-xmark"></i></button>`;
+        const group = (role) => {
+            const rows = entries.map((e, i) => ({ e, i })).filter(({ e }) => e.role === role.id);
+            const unsaved = role.id !== 'submitter' && !saved.includes(role.id);
+            const stock = rows.length
+                ? `<span class="plate-chip-stock" title="${rows.length} ${rows.length === 1 ? 'person' : 'people'}"><i class="fas fa-user" aria-hidden="true"></i>${rows.length}</span>`
+                : `<span class="plate-chip-stock plate-chip-unstocked"><i class="fas fa-user" aria-hidden="true"></i>0</span>`;
+            return `
+                <tr class="config-group-row"><th colspan="3" scope="rowgroup">
+                    ${Html.escape(role.label)} ${stock}
+                    ${role.note ? `<span class="secondary fw-normal">${Html.escape(role.note)}</span>` : ''}
+                    ${unsaved ? '<span class="text-warning fw-normal">Not saved yet: save the plates first</span>' : ''}
+                </th></tr>
+                ${rows.map(({ i }) => `<tr>
                     <td>${this.select(`directory.entries.${i}.org`, orgs)}</td>
                     <td>${picker(`directory.entries.${i}.buPrincipal`)}</td>
-                    <td>${this.listButtons('directory.entries', i, entries.length)}</td>
-                </tr>`).join('')}</tbody>
+                    <td>${remove('directory.entries', i)}</td>
+                </tr>`).join('')}
+                ${rows.length || role.id === 'submitter' ? '' : '<tr><td colspan="3" class="secondary">No one fills it yet: a plate that serves it gets an unassigned step, for an OR staffer to fill.</td></tr>'}
+                <tr><td colspan="3"><button type="button" class="btn btn-sm btn-link p-0" data-list-add="directory.entries" data-role="${Html.escape(role.id)}"><i class="fas fa-plus me-1"></i>Add someone as ${Html.escape(role.label)}</button></td></tr>`;
+        };
+        return `
+            <p class="section-description">The directory stocks the buffet: for each role, who fills it at which organization. A route looks for each role walking up from the applicant's department (department, then school, then the university), so a dean is listed once, at the school. Assigning the final approver or VPR role tells Admin, and you can't assign either to yourself. The organization list is a stub: the real one is Huron's organization tree.</p>
+            <div class="surface surface-flush"><div class="table-responsive"><table class="table data-table config-table">
+                <thead><tr><th>Organization</th><th>Person</th><th></th></tr></thead>
+                <tbody>${roles.map(group).join('')}</tbody>
             </table></div></div>
-            <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-list-add="directory.entries"><i class="fas fa-plus me-1"></i>Add someone</button>
             <h3 class="app-answers-heading mt-4">Delegates</h3>
             <p class="section-description">A delegate acts, under their own name, for the person they're a delegate of: the form's "or Designee".</p>
             <div class="surface surface-flush"><div class="table-responsive"><table class="table data-table config-table">
@@ -354,7 +432,7 @@ class ConfigurationPage {
                 <tbody>${delegations.map((d, i) => `<tr>
                     <td>${picker(`directory.delegations.${i}.delegate`)}</td>
                     <td>${picker(`directory.delegations.${i}.for`)}</td>
-                    <td>${this.listButtons('directory.delegations', i, delegations.length)}</td>
+                    <td>${remove('directory.delegations', i)}</td>
                 </tr>`).join('') || '<tr><td colspan="3" class="secondary">No delegates.</td></tr>'}</tbody>
             </table></div></div>
             <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-list-add="directory.delegations"><i class="fas fa-plus me-1"></i>Add a delegate</button>`;
@@ -487,7 +565,7 @@ class ConfigurationPage {
             const path = add.dataset.listAdd;
             const blank = {
                 pairings: { when: {}, plate: this.drafts.plates.defaultPlate },
-                'directory.entries': { role: 'submitter', org: this.organizations[0].code, buPrincipal: '' },
+                'directory.entries': { role: add.dataset.role || 'submitter', org: this.organizations[0].code, buPrincipal: '' },
                 'directory.delegations': { delegate: '', for: '' },
                 conditions: '',
                 eligibility: { pattern: '', class: 'with-approval', explanation: '' }
@@ -522,11 +600,17 @@ class ConfigurationPage {
         if (plateOp) return this.plateOp(plateOp.dataset.plateOp);
         if (target.closest('[data-buffet-add]')) {
             const label = this.content.querySelector('[data-buffet-label]').value.trim();
-            if (!label) return;
+            if (!label) return this.message('Type the new role\'s name first.', 'warning');
             const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-            if (this.drafts.plates.buffet.some(r => r.id === id)) return this.message('The buffet already has that role.', 'warning');
-            this.drafts.plates.buffet.push({ id, label, fill: this.content.querySelector('[data-buffet-fill]').value });
-            return this.render();
+            const existing = this.drafts.plates.buffet.find(r => r.id === id || r.label.toLowerCase() === label.toLowerCase());
+            if (existing) return this.message(`The buffet already has the ${Html.escape(existing.label)}.`, 'warning');
+            if (id === 'submitter' || id === 'unit-submitter') return this.message('Unit submitters submit applications rather than review them, so they aren\'t on the buffet.', 'warning');
+            const fill = this.content.querySelector('[data-buffet-fill]').value;
+            this.drafts.plates.buffet.push({ id, label, fill });
+            this.render();
+            return this.message(fill === 'directory'
+                ? `The ${Html.escape(label)} is on the buffet, unstocked. Save the plates, then stock it on the Approver directory tab: say who fills it where.`
+                : `The ${Html.escape(label)} is on the buffet, served by any OR staffer. Save the plates to keep it.`);
         }
         const pick = target.closest('[data-pick-person]');
         if (pick) {
@@ -564,6 +648,7 @@ window.addEventListener('load', function () {
         root.addEventListener('input', event => {
             if (event.target.matches('[data-picker]')) page.searchPeople(event.target);
             if (event.target.matches('[data-try]')) page.tryRules();
+            if (event.target.matches('[data-buffet-label]')) page.matchRoles(event.target);
         });
         root.querySelector('[data-config-content]').addEventListener('change', event => {
             if (event.target.matches('[data-plate-choice]')) {

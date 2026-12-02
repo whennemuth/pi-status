@@ -1,32 +1,41 @@
 /**
- * The workflow rules: what a viewer may do with an application, and what each action does to it. A first cut, written
- * so the mockups behave as designed (stages, declines that block, requirements, the final decision); it is to be
- * hardened and fully tested before any persistence.
+ * The application state machine (A6, A7): what a viewer may do with an application, and what each action does to it.
  *
  * The server decides what a viewer may do with each application and sends it with the application, so the page shows
- * only those controls; every action is checked again here when it arrives.
+ * only those controls; every action and edit is checked again here when it arrives. Every change is recorded as an
+ * event: who, when, what and why.
+ *
+ *   Draft ──submit──▶ InReview ◀──retract── Declined (a reviewer's decline holds it)
+ *                       │  ▲                   │
+ *              return   │  │ resubmit          │ deny
+ *                       ▼  │                   ▼
+ *                    Returned ──deny──▶ Denied ──reopen (final approver)──▶ back where it was
+ *   InReview ──approve (final stage open, requirements settled)──▶ Approved
+ *   InReview, Declined, Returned ──withdraw (submitter)──▶ Withdrawn ──reopen (submitter)──▶ back where it was
+ *
+ * The rules around the state machine live beside it: who relates to an application (Access), the stages (Stages),
+ * route changes (Routes), conditions (Conditions), durations (Durations), drafts (Drafts) and the form (FormDefinition).
  */
-import { Action } from '../platform/authorization/Actions';
-import { Application, ApplicationStatus, Assignee, Requirement, RouteStep, Stage } from './Application';
+import { Application, ApplicationStatus, CATEGORY_LABELS, Category, RouteStep, Stage } from './Application';
+import { Viewer, fills, isApplicant, isChairFor, isFinalApprover, isOR, isSubmitterFor, relations } from './Access';
+import { toCondition, toConditions } from './Conditions';
+import { approvalDates, DurationError, DurationYears } from './Durations';
+import { submissionProblems } from './Drafts';
+import { WorkflowError } from './Errors';
+import { FORMS, blanketAllowed, fieldsOf, invalidAnswers } from './FormDefinition';
+import { ProposedRoute, RouteError, changedRoute } from './Routes';
+import { declineStands, finalStageOpen, openStageIndex, openStages, pendingSteps, requiresOrReview } from './Stages';
 
-/** Who is looking at, or acting on, an application */
-export type Viewer = {
-  buPrincipal: string;
-  /** The actions the viewer's roles grant */
-  actions: readonly Action[];
-  /** The units the approver directory lists them as a submitter for */
-  submitterFor: readonly string[];
-  /** The people they're a delegate for (buPrincipals) */
-  delegateFor: readonly string[];
-  /** Impersonating is viewing only: no action is allowed */
-  impersonating: boolean;
-};
+export type { Viewer } from './Access';
+export { fills, relations } from './Access';
+export { WorkflowError } from './Errors';
+export { openStageIndex } from './Stages';
 
 export const APPLICATION_ACTIONS = [
   'edit', 'delete', 'send', 'attach-letter', 'submit', 'withdraw', 'reopen',
   'endorse', 'decline', 'retract', 'return',
   'add-requirement', 'mark-requirement', 'waive-requirement',
-  'approve', 'deny', 'confirm-dispute', 'change-route'
+  'approve', 'deny', 'confirm-dispute', 'reject-dispute', 'change-route'
 ] as const;
 
 export type ApplicationAction = typeof APPLICATION_ACTIONS[number];
@@ -37,12 +46,22 @@ export type ActionInput = {
   note?: string;
   text?: string;
   requirementId?: string;
-  requirementStatus?: Requirement['status'];
+  requirementStatus?: 'unmet' | 'met' | 'waived';
   effectiveDate?: string;
   conditions?: string[];
   notifyApplicant?: boolean;
   /** A route change: the whole new route, steps already on it named by id (the final approver's stage included) */
-  route?: { steps: { id?: string; role: string; assignee: Assignee }[] }[];
+  route?: ProposedRoute;
+};
+
+/** An edit to a draft or a returned application */
+export type ApplicationChanges = {
+  category?: Category;
+  answers?: Record<string, string>;
+  /** Mock uploads: only the file names are kept */
+  attach?: { kind: 'letter' | 'cv' | 'other'; name: string }[];
+  /** Dispute a "not eligible" pre-check */
+  dispute?: string;
 };
 
 /** What applying an action needs from outside the rules */
@@ -50,392 +69,373 @@ export type WorkflowContext = {
   now: () => Date;
   /** The route for an application being submitted (from the plates, pairings and approver directory) */
   routeFor: (application: Application) => Stage[];
-  /** The default durations, in years */
-  durations: { blanketYears: number; emeritiYears: number };
+  /** The durations, in years */
+  durations: DurationYears;
   /** The roles every route keeps (their labels): a route change can't remove them */
   lockedRoles: string[];
+  /** The condition picklist, so a requirement or condition taken from it is marked so */
+  conditions?: readonly string[];
+  /** Whether an application needs the OR staffer review step; the placeholder (always yes) when absent */
+  requiresOrReview?: (application: Application) => boolean;
 };
 
-export class WorkflowError extends Error {
-  constructor(message: string, readonly code: 'NOT_ALLOWED' | 'INVALID') {
-    super(message);
-    this.name = 'WorkflowError';
-  }
-}
+/** The actor recorded for what the app does by itself (skipping a step it doesn't need) */
+export const APP_ACTOR = 'app';
 
-const has = (viewer: Viewer, action: Action) => viewer.actions.includes(action);
-const isOR = (viewer: Viewer) => has(viewer, 'application:administer');
-const isFinalApprover = (viewer: Viewer) => has(viewer, 'application:decide');
-const isSubmitterFor = (viewer: Viewer, application: Application) =>
-  has(viewer, 'application:submit') && viewer.submitterFor.includes(application.unit);
-const isApplicant = (viewer: Viewer, application: Application) =>
-  !!application.applicant.buPrincipal && application.applicant.buPrincipal === viewer.buPrincipal;
+const IN_REVIEW: ApplicationStatus[] = ['InReview', 'Declined'];
 
-/** Whether the viewer fills this step: as its person, their delegate, or by holding its role */
-export const fills = (viewer: Viewer, assignee: Assignee): boolean => {
-  if (assignee.kind === 'person') {
-    return assignee.buPrincipal === viewer.buPrincipal || viewer.delegateFor.includes(assignee.buPrincipal);
-  }
-  if (assignee.kind === 'unassigned') {
-    return false;
-  }
-  return assignee.role === 'ORStaffer' ? isOR(viewer) : isFinalApprover(viewer);
+/** A dispute or a person not found, waiting for an OR staffer */
+export const disputePending = (application: Application): boolean => {
+  const dispute = application.precheck.dispute;
+  return !!dispute && !dispute.confirmedBy && !dispute.rejectedBy;
 };
 
-const stageComplete = (stage: Stage) => stage.steps.every(step => step.skipped || step.action === 'endorsed');
-
-/** The first stage not complete (route.length when every stage is) */
-export const openStageIndex = (application: Application): number => {
-  const index = application.route.findIndex(stage => !stageComplete(stage));
-  return index < 0 ? application.route.length : index;
+/** Whether the pre-check lets the application be submitted: class (b) and people not found only once an OR staffer confirms */
+export const precheckAllows = (application: Application): boolean => {
+  const { precheck } = application;
+  return precheck.class === 'not-eligible' || precheck.class === 'not-found' ? !!precheck.dispute?.confirmedBy : true;
 };
+
+/** Every requirement met or waived */
+export const requirementsSettled = (application: Application): boolean =>
+  application.requirements.every(requirement => requirement.status !== 'unmet');
 
 /** The steps the viewer fills in the open stage and the stages before it */
 const viewerSteps = (viewer: Viewer, application: Application): RouteStep[] =>
   application.route.slice(0, openStageIndex(application) + 1).flatMap(stage => stage.steps).filter(step => fills(viewer, step.assignee));
 
-/** Whether a pre-check outcome lets the application be submitted */
-const precheckAllows = (application: Application): boolean => {
-  const { precheck } = application;
-  if (precheck.class === 'not-eligible' || precheck.class === 'not-found') {
-    return !!precheck.dispute?.confirmedBy;
-  }
-  return true;
-};
+/** The open-stage steps the viewer may endorse or decline (the final approver approves or denies instead) */
+const actionableSteps = (viewer: Viewer, application: Application): RouteStep[] =>
+  pendingSteps(application.route[openStageIndex(application)]?.steps ?? [])
+    .filter(step => step.kind !== 'decision' && fills(viewer, step.assignee));
 
-const IN_REVIEW: ApplicationStatus[] = ['InReview', 'Declined'];
-
-/** Everything the viewer may do with the application now */
+/**
+ * Everything the viewer may do with the application now. Nothing while impersonating (viewing only).
+ *
+ * Conflict of interest: the applicant takes no part in deciding their own application, whatever roles they hold. They
+ * may prepare and edit it (a submitter's "Prepare for Myself"), but can't attach the letter, submit, withdraw or reopen
+ * it, endorse, decline, return it, add, mark or waive its requirements, approve or deny it, change its route, or
+ * confirm their own disputed pre-check. The specifications state this only for the letter (A3); the app extends it to
+ * every signature and decision, since each counts only from someone other than the person it's about.
+ */
 export const allowedActions = (application: Application, viewer: Viewer): ApplicationAction[] => {
-  if (viewer.impersonating) {
-    return [];
-  }
+  // Nothing on an application the viewer may not see, and nothing while impersonating
+  if (viewer.impersonating || !relations(application, viewer).length) return [];
   const allowed = new Set<ApplicationAction>();
-  const submitter = isSubmitterFor(viewer, application);
   const self = isApplicant(viewer, application);
+  const submitter = isSubmitterFor(viewer, application);
   const preparer = application.preparer === viewer.buPrincipal;
+  const or = isOR(viewer) && !self;
+  const finalApprover = isFinalApprover(viewer) && !self;
   const { status } = application;
+  const inProgress = IN_REVIEW.includes(status) || status === 'Returned';
 
   if (status === 'Draft' || status === 'Returned') {
     if (preparer || submitter) allowed.add('edit');
-    if (submitter && !self) {
-      allowed.add('attach-letter');
-      if (precheckAllows(application)) allowed.add('submit');
-    }
+    // The letter slot is the department's: a unit submitter, or the chair or director
+    const chair = isChairFor(viewer, application);
+    if ((submitter || chair) && !self) allowed.add('attach-letter');
+    // A unit submitter submits. When a submitter prepared their own application (and may be the unit's only
+    // submitter), the chair or director may submit it instead (A3)
+    const preparedForThemselves = application.preparer === application.applicant.buPrincipal;
+    if ((submitter || (chair && preparedForThemselves)) && !self && precheckAllows(application)) allowed.add('submit');
   }
   if (status === 'Draft') {
     if (preparer) allowed.add('delete');
-    if (preparer && !submitter && !application.sentToSubmitters) allowed.add('send');
+    // A preparer who can't submit sends the draft to the department; so does a submitter whose own application it is
+    if (preparer && (!submitter || self) && !application.sentToSubmitters) allowed.add('send');
+    if (or && disputePending(application)) {
+      allowed.add('confirm-dispute');
+      allowed.add('reject-dispute');
+    }
   }
-  if (application.precheck.dispute && !application.precheck.dispute.confirmedBy && isOR(viewer) && status === 'Draft') {
-    allowed.add('confirm-dispute');
-  }
-
-  if (IN_REVIEW.includes(status)) {
-    const open = application.route[openStageIndex(application)];
-    for (const step of open?.steps ?? []) {
-      if (!step.skipped && !step.action && fills(viewer, step.assignee) && step.kind !== 'decision') {
-        allowed.add('endorse');
-        allowed.add('decline');
-      }
+  if (IN_REVIEW.includes(status) && !self) {
+    if (actionableSteps(viewer, application).length) {
+      allowed.add('endorse');
+      allowed.add('decline');
     }
     const mine = viewerSteps(viewer, application);
     if (mine.some(step => step.action === 'declined')) allowed.add('retract');
-    const reviewer = mine.length > 0 || isOR(viewer) || isFinalApprover(viewer);
-    if (reviewer) {
-      allowed.add('return');
+    // Any reviewer whose stage is open or complete, or an OR staffer (A6.2)
+    if (mine.length || or) {
       allowed.add('add-requirement');
       allowed.add('mark-requirement');
     }
-    if (isOR(viewer) || isFinalApprover(viewer)) allowed.add('waive-requirement');
-    if (submitter) allowed.add('withdraw');
-    if (isFinalApprover(viewer) && status === 'InReview' && finalStageOpen(application) && requirementsSettled(application)) {
-      allowed.add('approve');
-    }
+    // Any reviewer, an OR staffer or the final approver (A6.4)
+    if (mine.length || or || finalApprover) allowed.add('return');
+    if (or || finalApprover) allowed.add('waive-requirement');
+    if (finalApprover && status === 'InReview' && finalStageOpen(application) && requirementsSettled(application)) allowed.add('approve');
   }
-  if (isFinalApprover(viewer) && (IN_REVIEW.includes(status) || status === 'Returned')) allowed.add('deny');
-  // A route in progress (paused while returned): its steps not yet acted on
-  if (isOR(viewer) && (IN_REVIEW.includes(status) || status === 'Returned') && application.route.length) allowed.add('change-route');
-  if (status === 'Returned' && submitter) allowed.add('withdraw');
-  if (status === 'Denied' && isFinalApprover(viewer)) allowed.add('reopen');
-  if (status === 'Withdrawn' && submitter) allowed.add('reopen');
+  if (inProgress && submitter && !self) allowed.add('withdraw');
+  // The final approver can deny at any time (A6.3)
+  if (inProgress && finalApprover) allowed.add('deny');
+  if (inProgress && or && application.route.length) allowed.add('change-route');
+  if (status === 'Denied' && finalApprover) allowed.add('reopen');
+  if (status === 'Withdrawn' && submitter && !self) allowed.add('reopen');
   return APPLICATION_ACTIONS.filter(action => allowed.has(action));
 };
 
-const finalStageOpen = (application: Application) =>
-  application.route.length > 0 && openStageIndex(application) === application.route.length - 1;
-
-const requirementsSettled = (application: Application) =>
-  application.requirements.every(requirement => requirement.status !== 'unmet');
-
 const requireText = (value: string | undefined, what: string): string => {
-  if (!value || !value.trim()) {
-    throw new WorkflowError(`${what} is required`, 'INVALID');
-  }
+  if (!value || !value.trim()) throw new WorkflowError(`${what} is required`, 'INVALID');
   return value.trim();
 };
 
-const addYears = (isoDate: string, years: number): string => {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  date.setUTCFullYear(date.getUTCFullYear() + years);
-  date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
-};
-
 /** In review, or Declined while any decline stands */
-const reviewStatus = (application: Application): ApplicationStatus =>
-  application.route.some(stage => stage.steps.some(step => step.action === 'declined')) ? 'Declined' : 'InReview';
+const reviewStatus = (application: Application): ApplicationStatus => declineStands(application) ? 'Declined' : 'InReview';
 
-const sameAssignee = (a: Assignee, b: Assignee) =>
-  a.kind === b.kind && (a.kind === 'person' ? a.buPrincipal === (b as typeof a).buPrincipal : a.kind === 'role' ? a.role === (b as typeof a).role : true);
+/** Where reopening a withdrawn or denied application returns it: where it was, its declines counted again */
+const reopenedStatus = (application: Application): ApplicationStatus =>
+  application.reopensTo === 'Returned' ? 'Returned' : reviewStatus(application);
 
-const checkedAssignee = (assignee: Assignee | undefined, where: string): Assignee => {
-  if (assignee?.kind === 'person' && assignee.buPrincipal?.trim() && assignee.name?.trim()) {
-    return { kind: 'person', buPrincipal: assignee.buPrincipal.trim(), name: assignee.name.trim() };
+/** The rules' own errors from the modules beside this one, as workflow errors */
+const asWorkflowError = (error: unknown): never => {
+  if (error instanceof RouteError || error instanceof DurationError || error instanceof RangeError) {
+    throw new WorkflowError(error.message, 'INVALID');
   }
-  if (assignee?.kind === 'role' && (assignee.role === 'ORStaffer' || assignee.role === 'FinalApprover')) {
-    return { kind: 'role', role: assignee.role, name: assignee.role === 'ORStaffer' ? 'Office of Research' : 'Vice President and Associate Provost for Research' };
-  }
-  throw new WorkflowError(`${where}: choose who fills it`, 'INVALID');
-};
-
-/**
- * A route change, checked: only the steps whose reviewers haven't acted can be removed, reassigned or moved, so a
- * decline can't be bypassed by changing the route; completed stages stay as they are; the roles every route keeps stay
- * on it; the final approver stays alone in the last stage.
- */
-export const changedRoute = (
-  application: Application, proposed: ActionInput['route'], lockedRoles: string[]
-): { route: Stage[]; summary: string } => {
-  if (!Array.isArray(proposed)) throw new WorkflowError('The new route is required', 'INVALID');
-  const old = application.route;
-  const open = openStageIndex(application);
-  const oldSteps = new Map(old.flatMap((stage, index) => stage.steps.map(step => [step.id, { step, index }] as const)));
-  const acted = (step: RouteStep) => !!step.action || !!step.skipped;
-  let next = Math.max(0, ...[...oldSteps.keys()].map(id => Number(id.replace(/\D/g, '')) || 0));
-  const counts = { added: 0, removed: 0, reassigned: 0, moved: 0 };
-  const seen = new Set<string>();
-
-  const route: Stage[] = proposed
-    .map(stage => ({
-      steps: (Array.isArray(stage?.steps) ? stage.steps : []).map((proposedStep): RouteStep => {
-        const existing = proposedStep.id ? oldSteps.get(proposedStep.id) : undefined;
-        if (proposedStep.id && !existing) throw new WorkflowError(`No step ${proposedStep.id} on this route`, 'INVALID');
-        if (existing) {
-          if (seen.has(existing.step.id)) throw new WorkflowError(`The ${existing.step.role} step appears twice`, 'INVALID');
-          seen.add(existing.step.id);
-          if (acted(existing.step)) {
-            if (!sameAssignee(existing.step.assignee, proposedStep.assignee)) {
-              throw new WorkflowError(`The ${existing.step.role} has acted: that step can't be reassigned`, 'INVALID');
-            }
-            return existing.step;
-          }
-          const keepUnassigned = existing.step.assignee.kind === 'unassigned' && proposedStep.assignee?.kind === 'unassigned';
-          const assignee = keepUnassigned ? existing.step.assignee : checkedAssignee(proposedStep.assignee, `The ${existing.step.role} step`);
-          if (!sameAssignee(existing.step.assignee, assignee)) counts.reassigned++;
-          return { ...existing.step, assignee };
-        }
-        const role = requireText(proposedStep.role, 'A new step\'s role');
-        const assignee = checkedAssignee(proposedStep.assignee, `The new ${role} step`);
-        counts.added++;
-        return { id: `S${++next}`, role, kind: assignee.kind === 'role' && assignee.role === 'ORStaffer' ? 'or-review' : 'review', assignee };
-      })
-    }))
-    .filter(stage => stage.steps.length > 0);
-
-  const indexOf = (id: string) => route.findIndex(stage => stage.steps.some(step => step.id === id));
-  for (const [id, { step, index }] of oldSteps) {
-    const now = indexOf(id);
-    if (now < 0) {
-      if (acted(step)) throw new WorkflowError(`The ${step.role} has acted: that step can't be removed`, 'INVALID');
-      counts.removed++;
-    } else if (now !== index) {
-      if (acted(step)) throw new WorkflowError(`The ${step.role} has acted: that step can't be moved`, 'INVALID');
-      counts.moved++;
-    }
-  }
-  for (let i = 0; i < open && i < old.length; i++) {
-    const ids = (stage?: Stage) => (stage?.steps ?? []).map(step => step.id).sort().join(',');
-    if (ids(old[i]) !== ids(route[i])) throw new WorkflowError(`Stage ${i + 1} is complete: it can't change`, 'INVALID');
-  }
-  const finalStep = old[old.length - 1]?.steps.find(step => step.kind === 'decision');
-  const last = route[route.length - 1];
-  if (!finalStep || !last || last.steps.length !== 1 || last.steps[0].id !== finalStep.id
-      || route.slice(0, -1).some(stage => stage.steps.some(step => step.kind === 'decision'))) {
-    throw new WorkflowError('The final approver stays alone in the last stage', 'INVALID');
-  }
-  for (const role of lockedRoles) {
-    const had = old.some(stage => stage.steps.some(step => step.role === role));
-    if (had && !route.some(stage => stage.steps.some(step => step.role === role))) {
-      throw new WorkflowError(`Every route keeps the ${role}`, 'INVALID');
-    }
-  }
-  const stagesAdded = Math.max(0, route.length - old.length);
-  const summary = [
-    counts.added && `${counts.added} step${counts.added > 1 ? 's' : ''} added`,
-    counts.removed && `${counts.removed} removed`,
-    counts.reassigned && `${counts.reassigned} reassigned`,
-    counts.moved && `${counts.moved} moved`,
-    stagesAdded && `${stagesAdded} stage${stagesAdded > 1 ? 's' : ''} added`
-  ].filter(Boolean).join(', ') || 'no change to the steps';
-  return { route, summary };
+  throw error;
 };
 
 /**
  * Apply an action, returning the changed application (the given one is not modified). Refuses an action the viewer
- * may not take now, and an action missing what it needs (a decline's reason, ...). Every change is recorded as an
- * event.
+ * may not take now, and an action missing what it needs (a decline's reason, ...).
  */
 export const applyAction = (
   original: Application, action: ApplicationAction, viewer: Viewer, input: ActionInput, context: WorkflowContext
 ): Application => {
   if (!allowedActions(original, viewer).includes(action)) {
-    throw new WorkflowError(`You can't ${action.replace('-', ' ')} this application now.`, 'NOT_ALLOWED');
+    throw new WorkflowError(`You can't ${action.replace(/-/g, ' ')} this application now.`, 'NOT_ALLOWED');
   }
   const application: Application = structuredClone(original);
   const now = context.now().toISOString();
   const record = (what: string, detail?: string) =>
     application.events.push({ at: now, actor: viewer.buPrincipal, what, ...(detail && { detail }) });
-  const myOpenStep = (): RouteStep => {
-    const open = application.route[openStageIndex(application)];
-    const step = open?.steps.find(s => !s.skipped && !s.action && fills(viewer, s.assignee) && s.kind !== 'decision');
-    if (!step) throw new WorkflowError('You have no step to act on in the open stage.', 'NOT_ALLOWED');
-    return step;
+  const recordApp = (what: string, detail?: string) =>
+    application.events.push({ at: now, actor: APP_ACTOR, what, ...(detail && { detail }) });
+  const stagesOpen = () => openStages(application, context.requiresOrReview ?? requiresOrReview, recordApp);
+  /** A delegate acts under their own name, for the person whose step it is */
+  const onBehalf = (step: RouteStep) =>
+    step.assignee.kind === 'person' && step.assignee.buPrincipal !== viewer.buPrincipal ? `for ${step.assignee.name}` : undefined;
+  const act = (step: RouteStep, what: 'endorsed' | 'declined') => {
+    step.action = what;
+    step.actedBy = viewer.buPrincipal;
+    step.actedAt = now;
   };
 
-  switch (action) {
-    case 'send':
-      application.sentToSubmitters = true;
-      record('sent the draft to the unit\'s submitters');
-      break;
-    case 'submit': {
-      const resubmission = application.status === 'Returned';
-      application.status = 'InReview';
-      application.submitter = viewer.buPrincipal;
-      application.notifyApplicant = !!input.notifyApplicant;
-      if (resubmission) {
-        application.returnNote = undefined;
-        application.status = reviewStatus(application);
-        record('resubmitted');
-      } else {
-        application.submittedAt = now;
-        application.route = context.routeFor(application);
-        if (application.deadline) {
-          const monthAhead = new Date(context.now());
-          monthAhead.setUTCMonth(monthAhead.getUTCMonth() + 1);
-          application.deadlineWarning = new Date(`${application.deadline}T00:00:00Z`) < monthAhead;
+  try {
+    switch (action) {
+      case 'send':
+        application.sentToSubmitters = true;
+        record('sent the draft to the unit\'s submitters');
+        break;
+      case 'submit': {
+        const problems = submissionProblems(application);
+        if (problems.length) throw new WorkflowError(`Not ready to submit. Still needed: ${problems.join('; ')}`, 'INVALID');
+        application.submitter = viewer.buPrincipal;
+        application.notifyApplicant = !!input.notifyApplicant;
+        if (original.status === 'Returned') {
+          // It picks up at the stage it was in; earlier endorsements and declines stand (A6.4)
+          application.returnNote = undefined;
+          application.status = reviewStatus(application);
+          record('resubmitted');
+        } else {
+          application.status = 'InReview';
+          application.submittedAt = now;
+          application.route = context.routeFor(application);
+          if (application.deadline) {
+            // The policy asks for a month; the app warns rather than blocks (A4.4)
+            const monthAhead = new Date(context.now());
+            monthAhead.setUTCMonth(monthAhead.getUTCMonth() + 1);
+            application.deadlineWarning = new Date(`${application.deadline}T00:00:00Z`) < monthAhead;
+          }
+          record('submitted', application.notifyApplicant ? 'the applicant was notified' : undefined);
+          stagesOpen();
         }
-        record('submitted', application.notifyApplicant ? 'the applicant was notified' : undefined);
+        break;
       }
-      break;
+      case 'endorse': {
+        const step = actionableSteps(viewer, application)[0];
+        act(step, 'endorsed');
+        record(`endorsed as ${step.role}`, onBehalf(step));
+        stagesOpen();
+        break;
+      }
+      case 'decline': {
+        const reason = requireText(input.reason, 'A reason for declining');
+        const step = actionableSteps(viewer, application)[0];
+        act(step, 'declined');
+        step.reason = reason;
+        application.status = 'Declined';
+        record(`declined as ${step.role}`, [onBehalf(step), reason].filter(Boolean).join(': '));
+        break;
+      }
+      case 'retract': {
+        const step = viewerSteps(viewer, application).find(s => s.action === 'declined')!;
+        step.action = undefined;
+        step.reason = undefined;
+        step.actedBy = undefined;
+        step.actedAt = undefined;
+        application.status = reviewStatus(application);
+        record(`retracted their decline as ${step.role}`, onBehalf(step));
+        break;
+      }
+      case 'return':
+        application.returnNote = requireText(input.note, 'A note saying what needs changing');
+        application.status = 'Returned';
+        record('returned it for revision', application.returnNote);
+        break;
+      case 'add-requirement': {
+        const condition = toCondition(input.text, context.conditions ?? []);
+        if (!condition) throw new WorkflowError('The requirement is required', 'INVALID');
+        application.requirements.push({
+          id: `R${application.requirements.length + 1}`, text: condition.text, ...(condition.fromPicklist && { fromPicklist: true }),
+          addedBy: viewer.buPrincipal, status: 'unmet'
+        });
+        record('added a requirement', condition.text);
+        break;
+      }
+      case 'mark-requirement':
+      case 'waive-requirement': {
+        const requirement = application.requirements.find(r => r.id === input.requirementId);
+        if (!requirement) throw new WorkflowError('No such requirement', 'INVALID');
+        const status = action === 'waive-requirement' ? 'waived' : input.requirementStatus;
+        if (status !== 'met' && status !== 'unmet' && status !== 'waived') throw new WorkflowError('Choose met, unmet or waived', 'INVALID');
+        if (status === 'waived' && action !== 'waive-requirement') throw new WorkflowError('Only an OR staffer or the final approver can waive', 'NOT_ALLOWED');
+        if (status === requirement.status) throw new WorkflowError(`The requirement is already ${status}`, 'INVALID');
+        const from = requirement.status;
+        requirement.waiverReason = status === 'waived' ? requireText(input.reason, 'A reason for the waiver') : undefined;
+        requirement.status = status;
+        record(`marked a requirement ${status}`, `${requirement.text} (was ${from})${requirement.waiverReason ? `: ${requirement.waiverReason}` : ''}`);
+        break;
+      }
+      case 'approve': {
+        const { effectiveDate, expirationDate } = approvalDates(application, input.effectiveDate, now.slice(0, 10), context.durations);
+        act(application.route[application.route.length - 1].steps[0], 'endorsed');
+        application.status = 'Approved';
+        application.decision = {
+          outcome: 'Approved', at: now, by: viewer.buPrincipal, effectiveDate, expirationDate,
+          conditions: toConditions(input.conditions ?? [], context.conditions ?? [])
+        };
+        record('approved it', `effective ${effectiveDate}, expires ${expirationDate}`);
+        break;
+      }
+      case 'deny': {
+        const reason = requireText(input.reason, 'A reason for denying');
+        application.reopensTo = original.status;
+        application.status = 'Denied';
+        application.decision = { outcome: 'Denied', at: now, by: viewer.buPrincipal, reason };
+        record('denied it', reason);
+        break;
+      }
+      case 'reopen': {
+        const reason = original.status === 'Denied' ? requireText(input.reason, 'A reason for reopening') : input.reason?.trim();
+        application.decision = undefined;
+        application.status = reopenedStatus(application);
+        application.reopensTo = undefined;
+        record('reopened it', reason || undefined);
+        break;
+      }
+      case 'withdraw':
+        application.reopensTo = original.status;
+        application.status = 'Withdrawn';
+        record('withdrew it', input.reason?.trim() || undefined);
+        break;
+      case 'confirm-dispute': {
+        const dispute = application.precheck.dispute!;
+        dispute.confirmedBy = viewer.buPrincipal;
+        dispute.confirmedAt = now;
+        record('confirmed the applicant may apply', dispute.explanation);
+        break;
+      }
+      case 'reject-dispute': {
+        const dispute = application.precheck.dispute!;
+        dispute.rejection = requireText(input.reason, 'A reason');
+        dispute.rejectedBy = viewer.buPrincipal;
+        dispute.rejectedAt = now;
+        record('found the applicant may not apply', dispute.rejection);
+        break;
+      }
+      case 'change-route': {
+        const reason = requireText(input.reason, 'A reason for the change');
+        const { route, summary } = changedRoute(application, input.route, context.lockedRoles);
+        application.route = route;
+        if (application.status !== 'Returned') application.status = reviewStatus(application);
+        record('changed the route', `${reason} (${summary})`);
+        stagesOpen();
+        break;
+      }
+      case 'edit':
+      case 'delete':
+      case 'attach-letter':
+        throw new WorkflowError(`${action} is done through the application's own routes`, 'INVALID');
     }
-    case 'endorse': {
-      const step = myOpenStep();
-      step.action = 'endorsed';
-      step.actedBy = viewer.buPrincipal;
-      step.actedAt = now;
-      record(`endorsed as ${step.role}`);
-      break;
-    }
-    case 'decline': {
-      const reason = requireText(input.reason, 'A reason for declining');
-      const step = myOpenStep();
-      step.action = 'declined';
-      step.reason = reason;
-      step.actedBy = viewer.buPrincipal;
-      step.actedAt = now;
-      application.status = 'Declined';
-      record(`declined as ${step.role}`, reason);
-      break;
-    }
-    case 'retract': {
-      const step = viewerSteps(viewer, application).find(s => s.action === 'declined')!;
-      step.action = undefined;
-      step.reason = undefined;
-      step.actedBy = undefined;
-      step.actedAt = undefined;
-      application.status = reviewStatus(application);
-      record(`retracted their decline as ${step.role}`);
-      break;
-    }
-    case 'return': {
-      application.returnNote = requireText(input.note, 'A note saying what needs changing');
-      application.status = 'Returned';
-      record('returned it for revision', application.returnNote);
-      break;
-    }
-    case 'add-requirement': {
-      const text = requireText(input.text, 'The requirement');
-      const id = `R${application.requirements.length + 1}`;
-      application.requirements.push({ id, text, addedBy: viewer.buPrincipal, status: 'unmet' });
-      record('added a requirement', text);
-      break;
-    }
-    case 'mark-requirement':
-    case 'waive-requirement': {
-      const requirement = application.requirements.find(r => r.id === input.requirementId);
-      if (!requirement) throw new WorkflowError('No such requirement', 'INVALID');
-      const status = action === 'waive-requirement' ? 'waived' : input.requirementStatus;
-      if (status !== 'met' && status !== 'unmet' && status !== 'waived') throw new WorkflowError('Choose met, unmet or waived', 'INVALID');
-      if (status === 'waived' && action !== 'waive-requirement') throw new WorkflowError('Only an OR staffer or the final approver can waive', 'NOT_ALLOWED');
-      const from = requirement.status;
-      requirement.status = status;
-      requirement.waiverReason = status === 'waived' ? requireText(input.reason, 'A reason for the waiver') : undefined;
-      record(`marked a requirement ${status}`, `${requirement.text} (was ${from})${requirement.waiverReason ? `: ${requirement.waiverReason}` : ''}`);
-      break;
-    }
-    case 'approve': {
-      const effectiveDate = input.effectiveDate || now.slice(0, 10);
-      const expirationDate = application.approvalType === 'one-time'
-        ? application.answers.projectEndDate || undefined
-        : addYears(effectiveDate, application.category === 'emeriti' ? context.durations.emeritiYears : context.durations.blanketYears);
-      const finalStep = application.route[application.route.length - 1].steps[0];
-      finalStep.action = 'endorsed';
-      finalStep.actedBy = viewer.buPrincipal;
-      finalStep.actedAt = now;
-      application.status = 'Approved';
-      application.decision = {
-        outcome: 'Approved', at: now, by: viewer.buPrincipal, effectiveDate, expirationDate,
-        conditions: (input.conditions ?? []).map(c => c.trim()).filter(Boolean)
-      };
-      record('approved it', `effective ${effectiveDate}${expirationDate ? `, expires ${expirationDate}` : ''}`);
-      break;
-    }
-    case 'deny': {
-      const reason = requireText(input.reason, 'A reason for denying');
-      application.status = 'Denied';
-      application.decision = { outcome: 'Denied', at: now, by: viewer.buPrincipal, reason };
-      record('denied it', reason);
-      break;
-    }
-    case 'reopen': {
-      const reason = application.status === 'Denied' ? requireText(input.reason, 'A reason for reopening') : input.reason;
-      application.decision = undefined;
-      application.status = reviewStatus(application);
-      record('reopened it', reason);
-      break;
-    }
-    case 'withdraw':
-      application.status = 'Withdrawn';
-      record('withdrew it', input.reason);
-      break;
-    case 'confirm-dispute':
-      application.precheck.dispute!.confirmedBy = viewer.buPrincipal;
-      application.precheck.dispute!.confirmedAt = now;
-      record('confirmed the applicant may apply', application.precheck.dispute!.explanation);
-      break;
-    case 'change-route': {
-      const reason = requireText(input.reason, 'A reason for the change');
-      const { route, summary } = changedRoute(application, input.route, context.lockedRoles);
-      application.route = route;
-      application.status = application.status === 'Returned' ? 'Returned' : reviewStatus(application);
-      record('changed the route', `${reason} (${summary})`);
-      break;
-    }
-    case 'edit':
-    case 'delete':
-    case 'attach-letter':
-      throw new WorkflowError(`${action} is done through the application's own routes`, 'INVALID');
+  } catch (error) {
+    asWorkflowError(error);
   }
+  return application;
+};
+
+/**
+ * Apply an edit to a draft or a returned application (category, answers, documents, a dispute), returning the changed
+ * application with an event naming what changed; nothing changed records nothing. The preparer and the unit's
+ * submitters edit; the department (a submitter, or the chair or director) attaches the letter; the fields filled from
+ * the person's records stay as they were.
+ */
+export const applyChanges = (original: Application, changes: ApplicationChanges, viewer: Viewer, now: Date): Application => {
+  const allowed = allowedActions(original, viewer);
+  const attachments = changes.attach ?? [];
+  const editing = changes.category !== undefined || !!changes.answers || !!changes.dispute || attachments.some(file => file.kind !== 'letter');
+  if (editing && !allowed.includes('edit')) throw new WorkflowError('You can\'t edit this application now', 'NOT_ALLOWED');
+  if (attachments.some(file => file.kind === 'letter') && !allowed.includes('attach-letter')) {
+    throw new WorkflowError('The letter of recommendation is attached by the department: a unit submitter, or the chair or director', 'NOT_ALLOWED');
+  }
+  const application = structuredClone(original);
+  const at = now.toISOString();
+  const changed: string[] = [];
+
+  if (changes.category !== undefined && changes.category !== application.category) {
+    if (!CATEGORY_LABELS[changes.category]) throw new WorkflowError('No such category', 'INVALID');
+    if (application.precheck.class === 'not-found' && changes.category !== 'future-faculty') {
+      throw new WorkflowError('Someone not in BU\'s records can apply only as a faculty member with a future start date', 'INVALID');
+    }
+    application.category = changes.category;
+    changed.push('category');
+  }
+  if (changes.answers) {
+    const form = FORMS[application.formVersion];
+    const fields = fieldsOf(form);
+    for (const [id, value] of Object.entries(changes.answers)) {
+      if (fields.get(id)?.prefilled && (value ?? '') !== (application.answers[id] ?? '')) {
+        throw new WorkflowError(`${fields.get(id)!.label} comes from the person's records and can't be changed here`, 'INVALID');
+      }
+    }
+    const problems = invalidAnswers(form, changes.answers);
+    if (problems.length) throw new WorkflowError(problems.join('; '), 'INVALID');
+    if (Object.entries(changes.answers).some(([id, value]) => (application.answers[id] ?? '') !== value)) changed.push('answers');
+    Object.assign(application.answers, changes.answers);
+  }
+  if (!blanketAllowed(application.category) && application.answers.approvalType === 'blanket') {
+    throw new WorkflowError('Postdocs and lecturers can only have one-time PI status', 'INVALID');
+  }
+  application.approvalType = (application.answers.approvalType || undefined) as Application['approvalType'];
+  application.deadline = application.answers.deadline || undefined;
+
+  for (const file of attachments) {
+    const name = (file.name ?? '').trim();
+    if (!['letter', 'cv', 'other'].includes(file.kind)) throw new WorkflowError('A document is a letter, a CV or other', 'INVALID');
+    if (!name || name.length > 200) throw new WorkflowError('A document needs a name of at most 200 characters', 'INVALID');
+    // A replaced letter or CV becomes a new version; earlier versions are kept
+    const version = application.attachments.filter(a => a.kind === file.kind && file.kind !== 'other').length + 1;
+    application.attachments.push({ id: `A${application.attachments.length + 1}`, kind: file.kind, name, uploadedBy: viewer.buPrincipal, uploadedAt: at, version });
+    changed.push(`${file.kind} attached`);
+  }
+  if (changes.dispute !== undefined) {
+    const { precheck } = application;
+    if (precheck.class !== 'not-eligible') throw new WorkflowError('Only a "not eligible" result can be disputed', 'INVALID');
+    if (precheck.dispute?.confirmedBy) throw new WorkflowError('An OR staffer has already confirmed the applicant may apply', 'INVALID');
+    if (precheck.dispute && !precheck.dispute.rejectedBy) throw new WorkflowError('The dispute is waiting for an OR staffer', 'INVALID');
+    precheck.dispute = { explanation: requireText(changes.dispute, 'Why the records are wrong'), by: viewer.buPrincipal };
+    changed.push('pre-check disputed');
+  }
+  if (changed.length) application.events.push({ at, actor: viewer.buPrincipal, what: 'edited it', detail: changed.join(', ') });
   return application;
 };

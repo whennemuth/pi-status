@@ -67,7 +67,9 @@ one browser can prepare, submit, review and decide an application as each of the
 | Foghorn Leghorn | Status viewer |
 | Marvin the Martian | Preparer only |
 
-Applicants such as Wile E. Coyote and Road Runner don't use the app. The sample applications cover every status, and the
+Applicants such as Wile E. Coyote and Road Runner don't use the app, but Petunia Pig's own application (PIR00000107)
+shows a submitter applying for herself: she takes no part in deciding it, and the chair submits it. The sample
+applications cover every status, and the
 sample PI status every state: Cecil Turtle active, Ralph Wolf, Sam Sheepdog and Witch Hazel approaching expiration (always
 20 to 80 days from today), Wile E. Coyote expired, Beaky Buzzard revoked, Michigan J. Frog renewed. Emails are recorded,
 never sent: the OR workspace lists them. Configuration changes, like everything else, last until the server restarts.
@@ -94,7 +96,7 @@ npx cdk synth      # -c landscape=<name> reads context/<name>.context.json
 | `src/platform/` | Pieces copied from `integration-huron-person-fargate/dashboard` and adapted (each file names its source): authorization, audit, origin verification, templates, local server |
 | `src/handlers/` | The Lambda handler, the application routes (`ApplicationRoutes.ts`), and the routes for PI status, reports, configuration and the stubs (`OfficeRoutes.ts`) |
 | `src/services/` | `ServiceProvider`, the service interfaces (`ServiceTypes.ts`), and their offline implementations over sample data (`offline/`): applications, people, the directory, PI status, reports, configuration, organizations, notifications |
-| `src/domain/` | The application model, the form definition, the workflow rules (`Workflow.ts`: what each viewer may do with an application, and what each action does, route changes included), PI status (`Grant.ts`), and the configuration with its checks and defaults (`Configuration.ts`, `DefaultConfiguration.ts`): plates, pairings, the approver directory, eligibility rules |
+| `src/domain/` | The rules, as plain tested code: the application model and its state machine (`Workflow.ts`: what each viewer may do, and what each action and edit does), who sees what (`Access.ts`), stages (`Stages.ts`), route changes (`Routes.ts`), drafts and renewals (`Drafts.ts`), conditions, durations, the form (`FormDefinition.ts`), PI status (`Grant.ts`), and the configuration with its checks and defaults (`Configuration.ts`, `DefaultConfiguration.ts`) |
 | `templates/`, `public/` | The page frame, one partial per page (`templates/partials/<id>-page.mustache`), CSS and page scripts. Scripts load in `src/platform/services/AssetManifest.ts` order |
 | `scripts/` | `BuildTemplates.ts`, the local launcher and local sign-in |
 
@@ -106,6 +108,12 @@ The UI omits what the user's roles don't allow, and the API refuses it as well:
   and a change control also in `{{#mayChange}}…{{/mayChange}}` (false while impersonating);
 - a page script builds a control only when `App.can('application:decide')` (and `App.mayChange` for changes) is true;
 - every `/api` route needs an action in `RoutePermissions`, checked by the gate.
+
+Within what the roles allow, the workflow rules (`src/domain/`) decide per application: the server sends what the viewer
+may do with it (`allowed`), and checks every action again. One of those rules goes beyond the specifications, which
+state it only for the letter: **no one decides their own case.** The applicant takes no part in deciding their own
+application, whatever roles they hold; a route that would name them leaves that step for an OR staffer to assign, and
+they never see their letter.
 
 ## Role guides
 

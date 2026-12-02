@@ -98,6 +98,11 @@ the Office of Research and Sponsored Programs.
 
 You see only the pages and buttons your roles allow. Everything you do is recorded.
 
+**No one decides their own case.** If you apply for PI status yourself, you take no part in deciding your application,
+whatever roles you hold: you may prepare it, but someone else from your department attaches the letter and submits it,
+and others review and decide it. If its route would name you (say, you chair the department), an OR staffer assigns
+someone else.
+
 ## What happens to an application
 
 ```mermaid

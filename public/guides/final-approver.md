@@ -85,3 +85,4 @@ signatures. If you disagree with a decline, ask the reviewer to reconsider, or r
 | Approve before every earlier stage is complete | Every signature on the route is required | The **reviewers** in those stages |
 | Change an application's route | Routes are the Office of Research's to set | An **OR staffer** |
 | Revoke a PI status already granted | Revocation is an administrative action | An **OR staffer** |
+| Decide an application about yourself | No one decides their own case | Another **final approver** (a designee) |

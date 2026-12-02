@@ -276,10 +276,12 @@ export const ancestry = (code: string, organizations: Organization[]): Organizat
 /**
  * Fill a plate for an applicant's unit. A directory role goes to the person nearest the unit walking up the tree
  * (so the walk never needs to know which organizations are schools); with no one found, the step is unassigned and an
- * OR staffer assigns someone by changing the route.
+ * OR staffer assigns someone by changing the route. A role the applicant fills (a chair or dean applying) is left
+ * unassigned too: no one reviews their own application.
  */
 export const fillPlate = (
-  plate: Plate, config: Configuration, unit: string, organizations: Organization[], nameOf: (buPrincipal: string) => string
+  plate: Plate, config: Configuration, unit: string, organizations: Organization[], nameOf: (buPrincipal: string) => string,
+  applicant?: string
 ): Stage[] => {
   const chain = ancestry(unit, organizations);
   let n = 0;
@@ -293,9 +295,13 @@ export const fillPlate = (
       return { id, role: role.label, kind: 'decision', assignee: { kind: 'role', role: 'FinalApprover', name: 'Vice President and Associate Provost for Research' } };
     }
     const entry = chain.map(org => config.directory.entries.find(e => e.role === role.id && e.org === org.code)).find(Boolean);
-    const assignee: Assignee = entry
-      ? { kind: 'person', buPrincipal: entry.buPrincipal, name: nameOf(entry.buPrincipal) }
-      : { kind: 'unassigned', name: 'No one in the directory: an OR staffer assigns someone' };
+    // No one reviews an application about themselves (a chair or dean applying): their step waits for an OR staffer
+    // to assign someone else, rather than naming someone who could never act on it
+    const assignee: Assignee = !entry
+      ? { kind: 'unassigned', name: 'No one in the directory: an OR staffer assigns someone' }
+      : entry.buPrincipal === applicant
+        ? { kind: 'unassigned', name: `${nameOf(entry.buPrincipal)} is the applicant: an OR staffer assigns someone else` }
+        : { kind: 'person', buPrincipal: entry.buPrincipal, name: nameOf(entry.buPrincipal) };
     return { id, role: role.label, kind: 'review', assignee };
   };
   return [...plate.stages.map(stage => ({ steps: stage.map(step) })), { steps: [step(FINAL_ROLE)] }];

@@ -1,3 +1,5 @@
+import { ICondition } from './Conditions';
+
 /**
  * An application for PI status, and what's attached to it: its route of stages, requirements, documents and the
  * events that record every change. A first cut, written for the mockups; the rules that act on it are in Workflow.ts.
@@ -32,8 +34,11 @@ export type Precheck = {
   category?: Category;
   /** Why, in a sentence (e.g. "Professor, 100% time") */
   basis: string;
-  /** A disputed "not eligible", or a person not found: the explanation, and the OR staffer who confirmed it */
-  dispute?: { explanation: string; by: string; confirmedBy?: string; confirmedAt?: string };
+  /**
+   * A disputed "not eligible", or a person not found: the explanation, and the OR staffer who confirmed the applicant
+   * may apply, or who found they may not (with why)
+   */
+  dispute?: { explanation: string; by: string; confirmedBy?: string; confirmedAt?: string; rejectedBy?: string; rejectedAt?: string; rejection?: string };
 };
 
 export type Person = {
@@ -82,6 +87,8 @@ export type Stage = { steps: RouteStep[] };
 export type Requirement = {
   id: string;
   text: string;
+  /** Its wording was taken from the condition picklist (as it was then) rather than typed */
+  fromPicklist?: boolean;
   addedBy: string;
   status: 'unmet' | 'met' | 'waived';
   waiverReason?: string;
@@ -112,7 +119,8 @@ export type Decision = {
   reason?: string;
   effectiveDate?: string;
   expirationDate?: string;
-  conditions?: string[];
+  /** Conditions of approval: informational, recorded with the decision and shown with the PI status */
+  conditions?: ICondition[];
 };
 
 export type Application = {
@@ -146,6 +154,8 @@ export type Application = {
   decision?: Decision;
   /** A renewal: the grant (PI status) it renews */
   renews?: string;
+  /** Withdrawn or denied: the status reopening returns it to */
+  reopensTo?: ApplicationStatus;
   createdAt: string;
   submittedAt?: string;
 };

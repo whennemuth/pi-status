@@ -110,18 +110,23 @@ The directory says who fills each role for each unit: chairs, directors, deans, 
 the unit's **submitters**. An application's reviewers are found by starting at the applicant's department and going up
 to the nearest unit with someone in each role.
 
+In the buffet's terms, the directory **stocks** each dish: the Plates tab shows on each role how many people it lists.
+To add a role the buffet doesn't have, set it out on the Plates tab, then stock it here; a plate that serves an
+unstocked role gets an unassigned step for you to fill.
+
 You may make someone the final approver or VPR, but never yourself, and Admin is told of every such assignment.
 
 ## Exceptions only you can handle
 
 | Exception | What you do |
 |---|---|
-| A preparer disputes a "not eligible" pre-check | Decide whether the person really is outside class (b); the application can be submitted only if you confirm |
-| An applicant isn't in BU's HR records or Huron | Allowed only for faculty whose appointment starts in the future; confirm the person before it can be submitted |
+| A preparer disputes a "not eligible" pre-check | Decide whether the person really is outside class (b): confirm, and it can be submitted; or find they may not apply, saying why (the preparer sees it and may dispute again) |
+| An applicant isn't in BU's HR records or Huron | Allowed only for faculty whose appointment starts in the future; confirm the person, or find they may not apply, before it can be submitted |
 | A requirement no longer applies | Waive it, with a reason (the final approver can too) |
 | An unusual case needs a different route | Change the route in progress |
 | A PI status must end early | Revoke it, with a reason |
 | PI status didn't reach Huron | You're alerted after a set time (seven days by default); resync from the person's page |
+| A route names the applicant (a chair or dean applies) | Their step comes up unassigned, since no one reviews their own application: assign someone else by changing the route |
 
 ## PI status in Huron
 
@@ -161,4 +166,6 @@ sequenceDiagram
 | Remove a reviewer's decline, or a step someone has acted on | Their action is the record | Only the **reviewer** can retract their decline |
 | Remove the Chair or Director, Dean or final approver from a plate | The policy and the form require their signatures | No one |
 | Make yourself the final approver or VPR | No one should approve their own access to decide | Another **OR staffer**, or an **Admin** |
+| Handle an application about yourself (confirm its pre-check, review it, waive its requirements, change its route) | No one decides their own case | Another **OR staffer** |
+| Give the applicant a step on their own route | No one reviews their own application | Assign someone else |
 | Submit for a department | Submission is the department's | The unit's **submitters** |

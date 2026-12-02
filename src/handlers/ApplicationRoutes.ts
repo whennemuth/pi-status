@@ -9,6 +9,7 @@
  *   PUT    /api/applications/{id}                  edit a draft or a returned application
  *   DELETE /api/applications/{id}                  delete a draft that was never submitted
  *   POST   /api/applications/{id}/actions/{action} submit, endorse, decline, approve, ... { reason, note, ... }
+ *   GET    /api/applications/{id}/route-from-plate?plate=  a route change proposal with another plate swapped in
  *   GET    /api/form-definition                    the form, the category labels, the units, the condition picklist and
  *                                                  the plate roles (for requirements, conditions and route changes)
  *   GET    /api/people/search?q=                   people by name or BUID
@@ -40,6 +41,7 @@ export const viewerOf = async (access: RequestAccess): Promise<Viewer> => {
     actions,
     submitterFor: await directory.submitterUnits(buPrincipal),
     delegateFor: await directory.delegateFor(buPrincipal),
+    chairFor: await directory.chairUnits(buPrincipal),
     impersonating: !!access.viewedAs
   };
 };
@@ -52,11 +54,12 @@ const parseBody = (body: string | null): Record<string, any> => {
 };
 
 const APPLICATION_PATH = /^\/api\/applications\/([A-Z0-9-]+)(?:\/actions\/([a-z-]+))?$/;
+const ROUTE_FROM_PLATE_PATH = /^\/api\/applications\/([A-Z0-9-]+)\/route-from-plate$/;
 
 /** Answer an application route, or undefined if the path isn't one */
 export async function answerApplicationRoute(request: Request, access: RequestAccess): Promise<LambdaFunctionUrlResult | undefined> {
   const { path, method } = request;
-  const isApplicationPath = path === '/api/applications' || APPLICATION_PATH.test(path)
+  const isApplicationPath = path === '/api/applications' || APPLICATION_PATH.test(path) || ROUTE_FROM_PLATE_PATH.test(path)
     || ['/api/form-definition', '/api/people/search', '/api/precheck'].includes(path);
   if (!isApplicationPath) {
     return undefined;
@@ -67,7 +70,8 @@ export async function answerApplicationRoute(request: Request, access: RequestAc
       const config = ServiceProvider.getConfigurationService().current();
       return json(200, {
         form: CURRENT_FORM, forms: FORMS, categories: CATEGORY_LABELS, units,
-        conditions: config.conditions, buffet: config.plates.buffet, lockedRoles: lockedLabels(config)
+        conditions: config.conditions, buffet: config.plates.buffet, lockedRoles: lockedLabels(config),
+        plates: config.plates.plates.map(({ id, name }) => ({ id, name }))
       });
     }
     if (path === '/api/people/search') {
@@ -85,6 +89,10 @@ export async function answerApplicationRoute(request: Request, access: RequestAc
         : json(200, { applications: await applications.list(viewer) });
     }
 
+    const fromPlate = path.match(ROUTE_FROM_PLATE_PATH);
+    if (fromPlate) {
+      return json(200, { route: await applications.routeFromPlate(fromPlate[1], request.queryParams.plate ?? '', viewer) });
+    }
     const [, id, action] = path.match(APPLICATION_PATH)!;
     if (action) {
       if (!(APPLICATION_ACTIONS as readonly string[]).includes(action)) {

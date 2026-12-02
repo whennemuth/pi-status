@@ -79,3 +79,15 @@ describe('eligibility rules', () => {
     expect(() => validateConfiguration('eligibility', [{ id: 'E1', pattern: '(', class: 'automatic', explanation: 'x' }], c, ORGANIZATIONS, 'elmer')).toThrow(/valid pattern/);
   });
 });
+
+describe('conflict of interest in a filled plate', () => {
+  it('leaves a role the applicant fills unassigned, for an OR staffer to assign someone else', () => {
+    const c = config();
+    const route = fillPlate(c.plates.plates[0], c, 'GADG', ORGANIZATIONS, nameOf, 'hector');
+    expect(route[0].steps[0]).toMatchObject({
+      role: 'Chair or Center Director',
+      assignee: { kind: 'unassigned', name: 'Hector the Bulldog is the applicant: an OR staffer assigns someone else' }
+    });
+    expect(route[0].steps[1].assignee).toMatchObject({ kind: 'person', buPrincipal: 'henery' });
+  });
+});
