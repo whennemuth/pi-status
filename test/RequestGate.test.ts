@@ -45,7 +45,8 @@ describe('the request gate', () => {
     const granted = new Set(catalog.listRoles().flatMap(role => role.actions()));
     const actions = [
       ...Object.values(RoutePermissions.ROUTES).flatMap(methods => Object.values(methods)),
-      ...RoutePermissions.PREFIXES.flatMap(({ methods }) => Object.values(methods))
+      ...RoutePermissions.PREFIXES.flatMap(({ methods }) => Object.values(methods)),
+      ...RoutePermissions.PATTERNS.flatMap(({ methods }) => Object.values(methods))
     ].flatMap(permission => permission.kind === 'action' ? [permission.action] : []);
     actions.forEach(action => expect(granted).toContain(action));
   });

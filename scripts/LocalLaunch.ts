@@ -38,7 +38,7 @@ const startServer = (): void => {
     const localSignIn = LocalSignIn.fromEnvironment(process.env);
     // The handler verifies sign-in tokens (ClaimsReader): this server's are signed with the local sign-in's key pair
     process.env.JWT_PUBLIC_KEY = localSignIn.publicKey;
-    console.log(`Local sign-in: every request is signed in as ${localSignIn.userName}, with role(s) ${process.env.USER_ROLES} ` +
+    console.log(`Local sign-in: every request is signed in as ${localSignIn.userName}, with role(s) ${process.env.USER_ROLES ?? "from the sample data"} ` +
       '(and the implicit Preparer)');
     requestDecorator = localSignIn;
   } else {

@@ -2,12 +2,13 @@ import { LOCAL_SIGN_IN, LOCAL_SIGN_IN_HEADERS, LocalLaunchOptions, ROLE_NAMES } 
 import { StaticRoleCatalog } from '../src/platform/authorization/RoleCatalog';
 
 describe('the local launch options', () => {
-  it('defaults to bugs, an Admin, signed in, offline', () => {
+  it('defaults to bugs with their sample roles, signed in, offline', () => {
     const options = new LocalLaunchOptions({}, []);
     const { variables } = options.environment();
     expect(variables).toMatchObject({
-      USER_PRINCIPAL: 'bugs', USER_ROLES: 'Admin', LOCAL_OFFLINE: 'true', [LOCAL_SIGN_IN]: 'true', ...LOCAL_SIGN_IN_HEADERS
+      USER_PRINCIPAL: 'bugs', LOCAL_OFFLINE: 'true', [LOCAL_SIGN_IN]: 'true', ...LOCAL_SIGN_IN_HEADERS
     });
+    expect(variables.USER_ROLES).toBeUndefined();
   });
 
   it('takes the user and roles from the flags over the settings', () => {

@@ -11,6 +11,9 @@ import { AuditStore, DynamoDbAuditStore, InMemoryAuditStore } from '../platform/
 import { DynamoDbRoleAssignmentStore, InMemoryRoleAssignmentStore, RoleAssignmentStore } from '../platform/authorization/RoleAssignmentStore';
 import { RoleCatalog, StaticRoleCatalog } from '../platform/authorization/RoleCatalog';
 import { isRunningInLambda } from '../platform/Utils';
+import { OfflineApplications, OfflineDirectory, OfflinePeople } from './offline/OfflineServices';
+import { PEOPLE } from './offline/SampleData';
+import { ApplicationService, DirectoryService, PeopleService } from './ServiceTypes';
 
 /** The landscape's name when none is set: a local run */
 export const LOCAL_LANDSCAPE = 'local';
@@ -20,6 +23,9 @@ export class ServiceProvider {
   private static roleAssignmentStore?: RoleAssignmentStore;
   private static auditStore?: AuditStore;
   private static dynamoDbClient?: DynamoDBClient;
+  private static applications?: ApplicationService;
+  private static directory?: OfflineDirectory;
+  private static people?: OfflinePeople;
 
   /** A local run on stand-in services (never true in Lambda) */
   static isOffline(): boolean {
@@ -61,19 +67,62 @@ export class ServiceProvider {
     this.roleCatalog = undefined;
     this.roleAssignmentStore = undefined;
     this.auditStore = undefined;
+    this.applications = undefined;
+    this.directory = undefined;
+    this.people = undefined;
   }
 
   private static client(): DynamoDBClient {
     return this.dynamoDbClient ??= new DynamoDBClient({});
   }
 
+  /** The applications, offline only for now: there is no persistent implementation yet */
+  static getApplicationService(): ApplicationService {
+    return this.applications ??= new OfflineApplications(this.offlineDirectory(), this.offlinePeople());
+  }
+
+  static getPeopleService(): PeopleService {
+    return this.offlinePeople();
+  }
+
+  static getDirectoryService(): DirectoryService {
+    return this.offlineDirectory();
+  }
+
+  private static offlineDirectory(): OfflineDirectory {
+    this.requireOffline('The approver directory');
+    return this.directory ??= new OfflineDirectory();
+  }
+
+  private static offlinePeople(): OfflinePeople {
+    this.requireOffline('Person search');
+    return this.people ??= new OfflinePeople();
+  }
+
+  /** Sample data must never be served by a deployed app */
+  private static requireOffline(what: string): void {
+    if (!this.isOffline()) {
+      throw new Error(`${what} has only an offline implementation so far: run locally with LOCAL_OFFLINE=true`);
+    }
+  }
+
   /**
-   * Offline, the local user (USER_PRINCIPAL) holds USER_ROLES (comma-delimited; "none" for none), and the Admin
-   * named by OFFLINE_ADMIN (default: the local user) holds Admin, so the Access page has someone to manage.
+   * Offline, every sample person holds their sample roles, and the local user (USER_PRINCIPAL) holds USER_ROLES instead
+   * when it is set (comma-delimited; "none" for only the implicit Preparer).
    */
   private static offlineRoleSeed(): { [buPrincipal: string]: string[] } {
+    const seed: { [buPrincipal: string]: string[] } = Object.fromEntries(
+      PEOPLE.filter(person => person.buPrincipal && person.roles.length).map(person => [person.buPrincipal!, person.roles])
+    );
     const user = process.env.USER_PRINCIPAL?.trim().toLowerCase();
-    const roles = (process.env.USER_ROLES ?? '').split(',').map(role => role.trim()).filter(role => role && role !== 'none');
-    return user && roles.length ? { [user]: roles } : {};
+    if (user && process.env.USER_ROLES !== undefined) {
+      const roles = process.env.USER_ROLES.split(',').map(role => role.trim()).filter(role => role && role !== 'none');
+      if (roles.length) {
+        seed[user] = roles;
+      } else {
+        delete seed[user];
+      }
+    }
+    return seed;
   }
 }

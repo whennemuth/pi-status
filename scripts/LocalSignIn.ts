@@ -19,6 +19,9 @@ import { JwtTools } from 'shibboleth-sp';
 import { SIGN_OUT_PATH } from '../src/platform/handlers/NavigationBar';
 import type { LocalRequestDecorator, LocalResponse } from '../src/platform/local/LocalServer';
 
+/** Offline only: signs in as the sample person named by ?user= (the top bar's user switcher), then back to the app */
+export const SWITCH_USER_PATH = '/local/switch-user';
+
 /** The SAML attributes the JWT carries, each array-valued as the IdP sends them */
 export type LocalClaims = Record<string, string[]>;
 
@@ -33,10 +36,11 @@ const CLAIM_SETTINGS: Record<string, string> = {
 
 export class LocalSignIn implements LocalRequestDecorator {
   readonly cookieName: string;
-  readonly claims: LocalClaims;
+  claims: LocalClaims;
   /** The public key of the pair the JWT is signed with (PEM) */
   readonly publicKey: string;
-  private readonly token: string;
+  private readonly privateKey: string;
+  private token: string;
 
   constructor(params: { claims: LocalClaims, cookieName?: string }) {
     const { claims, cookieName = JwtTools.COOKIE_NAME } = params;
@@ -51,7 +55,17 @@ export class LocalSignIn implements LocalRequestDecorator {
       privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
     });
     this.publicKey = publicKey;
+    this.privateKey = privateKey;
     this.token = LocalSignIn.sign(cookieName, privateKey, { sub: this.subject, user: claims });
+  }
+
+  /** Sign in as someone else (the local user switcher): later requests carry their token */
+  switchTo(claims: LocalClaims): void {
+    if (!claims.buPrincipal?.[0]) {
+      throw new Error('A buPrincipal claim is needed to switch user');
+    }
+    this.claims = claims;
+    this.token = LocalSignIn.sign(this.cookieName, this.privateKey, { sub: this.subject, user: claims });
   }
 
   /**
@@ -101,7 +115,10 @@ export class LocalSignIn implements LocalRequestDecorator {
   }
 
   /** /logout, which the edge functions answer when deployed: the local user can't sign out */
-  respond(path: string): LocalResponse | undefined {
+  respond(path: string, query: Record<string, string> = {}): LocalResponse | undefined {
+    if (path === SWITCH_USER_PATH) {
+      return this.switchUser(query.user);
+    }
     if (path !== SIGN_OUT_PATH) {
       return undefined;
     }
@@ -117,5 +134,21 @@ export class LocalSignIn implements LocalRequestDecorator {
         'no signing out here. On the deployed app, the sign-in edge functions answer Sign out.</p>' +
         '<p><a href="/">Back to the app</a></p></body></html>'
     };
+  }
+
+  /** Switch to a sample person (offline runs only), then go back to the app */
+  private switchUser(buPrincipal: string | undefined): LocalResponse {
+    const { personByPrincipal } = require('../src/services/offline/SampleData') as typeof import('../src/services/offline/SampleData');
+    const person = buPrincipal ? personByPrincipal(buPrincipal.trim().toLowerCase()) : undefined;
+    if (!person || process.env.LOCAL_OFFLINE !== 'true') {
+      return { statusCode: 400, headers: { 'Content-Type': 'text/plain' }, body: 'Unknown sample user, or not an offline run' };
+    }
+    const [givenName, ...surname] = person.name.split(' ');
+    this.switchTo({
+      buPrincipal: [person.buPrincipal!], eduPersonPrincipalName: [`${person.buPrincipal}@bu.edu`], mail: [person.email],
+      givenName: [givenName], sn: [surname.join(' ') || givenName]
+    });
+    console.log(`Local sign-in: switched to ${person.buPrincipal} (${person.about})`);
+    return { statusCode: 302, headers: { Location: '/' }, body: '' };
   }
 }

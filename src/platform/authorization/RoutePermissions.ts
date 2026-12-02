@@ -42,8 +42,31 @@ export class RoutePermissions {
     '/api/access/assignments': { GET: read('access:admin'), POST: change('access:admin') },
     '/api/access/roles': { GET: read('access:admin') },
     '/api/audit': { GET: read('audit:read') },
-    '/api/impersonation': { POST: { kind: 'impersonation', stop: false }, DELETE: { kind: 'impersonation', stop: true } }
+    '/api/impersonation': { POST: { kind: 'impersonation', stop: false }, DELETE: { kind: 'impersonation', stop: true } },
+
+    // Applications: anyone signed in may prepare; which applications each person sees is decided per application
+    '/api/applications': { GET: read('application:prepare'), POST: change('application:prepare') },
+    '/api/form-definition': { GET: read('application:prepare') },
+    '/api/people/search': { GET: read('application:prepare') },
+    '/api/precheck': { GET: read('application:prepare') }
   };
+
+  /**
+   * `/api/*` paths matching a pattern, by method. An application's actions are grouped by the action the gate checks;
+   * the workflow rules then decide whether this viewer may take it on this application now.
+   */
+  static readonly PATTERNS: { pattern: RegExp; methods: MethodMap }[] = [
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+$/, methods: { GET: read('application:prepare'), PUT: change('application:prepare'), DELETE: change('application:prepare') } },
+    // Sending a draft to the submitters; reopening (a withdrawn one by its submitter, a denied one by the final approver)
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(send|reopen)$/, methods: { POST: change('application:prepare') } },
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(submit|withdraw)$/, methods: { POST: change('application:submit') } },
+    {
+      pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(endorse|decline|retract|return|add-requirement|mark-requirement|waive-requirement)$/,
+      methods: { POST: change('application:review') }
+    },
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(approve|deny)$/, methods: { POST: change('application:decide') } },
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(confirm-dispute|change-route)$/, methods: { POST: change('application:administer') } }
+  ];
 
   /** `/api/*` paths under a prefix, by method */
   static readonly PREFIXES: { prefix: string; methods: MethodMap }[] = [
@@ -61,7 +84,8 @@ export class RoutePermissions {
       return { kind: 'page' };
     }
     const methods = RoutePermissions.ROUTES[path]
-      ?? RoutePermissions.PREFIXES.find(({ prefix }) => path.startsWith(prefix) && path.length > prefix.length)?.methods;
+      ?? RoutePermissions.PREFIXES.find(({ prefix }) => path.startsWith(prefix) && path.length > prefix.length)?.methods
+      ?? RoutePermissions.PATTERNS.find(({ pattern }) => pattern.test(path))?.methods;
     if (!methods) {
       return { kind: 'unmapped' };
     }

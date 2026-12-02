@@ -7,7 +7,8 @@
  * Flags, after `npm run dev --`:
  *   --auth <none|local>     public mode, or signed in as the local user (default: local)
  *   --user <buPrincipal>    the local user (default: USER_PRINCIPAL, else bugs)
- *   --roles <Role,...>      the local user's roles (none: only the implicit Preparer); default USER_ROLES, else Admin
+ *   --roles <Role,...>      the local user's roles (none: only the implicit Preparer), in place of their
+ *                           sample roles; default USER_ROLES, else the sample roles (bugs: Admin)
  *   --port <number>         default PORT, else 3000
  */
 
@@ -25,7 +26,8 @@ export type Authentication = 'none' | 'local';
 export class LocalLaunchOptions {
   readonly authentication: Authentication;
   readonly user: string;
-  readonly roles: string[];
+  /** The local user's roles, when given; otherwise they keep their sample roles */
+  readonly roles?: string[];
   readonly port: string;
 
   constructor(private readonly settings: Record<string, string>, args: string[]) {
@@ -39,7 +41,8 @@ export class LocalLaunchOptions {
     }
     this.authentication = authentication;
     this.user = (flags.user ?? settings.USER_PRINCIPAL ?? 'bugs').trim().toLowerCase();
-    this.roles = LocalLaunchOptions.parseRoles(flags.roles ?? settings.USER_ROLES ?? 'Admin');
+    const roles = flags.roles ?? settings.USER_ROLES;
+    this.roles = roles === undefined ? undefined : LocalLaunchOptions.parseRoles(roles);
     this.port = flags.port ?? settings.PORT ?? '3000';
   }
 
@@ -52,14 +55,20 @@ export class LocalLaunchOptions {
       LANDSCAPE: this.settings.LANDSCAPE || 'local',
       PORT: this.port,
       [LOCAL_SIGN_IN]: `${this.authentication === 'local'}`,
-      USER_PRINCIPAL: this.user,
-      USER_ROLES: this.roles.join(',') || 'none'
+      USER_PRINCIPAL: this.user
     };
+
     delete variables.OFFLINE;
     delete variables.AUTHENTICATION;
-    const unset: string[] = [];
+    // Without roles given, the local user keeps their sample roles: clear any USER_ROLES the shell carries
+    const unset: string[] = this.roles ? [] : ['USER_ROLES'];
+    delete variables.USER_ROLES;
+    if (this.roles) {
+      variables.USER_ROLES = this.roles.join(',') || 'none';
+    }
     if (this.authentication === 'local') {
-      Object.assign(variables, LOCAL_SIGN_IN_HEADERS, { APP_AUTHORIZATION: 'true' });
+      // The top bar offers the sample users to switch between
+      Object.assign(variables, LOCAL_SIGN_IN_HEADERS, { APP_AUTHORIZATION: 'true', LOCAL_USER_SWITCHER: 'true' });
     } else {
       // Public mode: no sign-in headers, so the app authorizes everything but impersonation
       unset.push(...Object.keys(LOCAL_SIGN_IN_HEADERS));

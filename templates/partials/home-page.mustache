@@ -1,14 +1,24 @@
-<!-- Home page: what's waiting on me, and my drafts and applications (still to be filled in) -->
+<!-- Home page: what's waiting on the user, and their applications (HomePage, applications.js) -->
 <div class="tab-pane fade {{#homeActive}}show active{{/homeActive}}" id="home" role="tabpanel" aria-labelledby="home-tab">
     <div class="page">
         <header class="page-header">
             <div>
                 <h1 class="page-title">Home</h1>
-                <p class="page-description">What's waiting on you, and the applications you're preparing or have submitted.</p>
+                <p class="page-description">What's waiting on you, and the applications you're preparing or submit.</p>
             </div>
+            {{#can.applicationPrepare}}{{#mayChange}}
+            <div class="page-actions">
+                <a class="btn btn-sm btn-primary" href="#prepare"><i class="fas fa-file-pen me-1"></i>Prepare an application</a>
+            </div>
+            {{/mayChange}}{{/can.applicationPrepare}}
         </header>
         <section class="page-section">
-            <div class="surface" data-home-content></div>
+            <h2 class="section-title">Waiting on you</h2>
+            <div class="surface surface-flush" data-home-waiting></div>
+        </section>
+        <section class="page-section">
+            <h2 class="section-title">Your applications</h2>
+            <div class="surface surface-flush" data-home-mine></div>
         </section>
     </div>
 </div>

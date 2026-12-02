@@ -9,10 +9,17 @@ const actionsOf = (...roles: string[]) => {
 };
 
 describe('the pages a user sees (the UI omits what the roles do not allow)', () => {
-  it('shows a Preparer only Home and Your role, with no empty Administration group', () => {
+  it('shows a Preparer Home, Your role and Prepare, but no Queue and no Administration group', () => {
     const navigation = PageNavigation.forActions(actionsOf('Preparer'));
-    expect(navigation.pageIds).toEqual(['home', 'role']);
-    expect(navigation.navigationGroups().map(group => group.label)).toEqual([undefined]);
+    expect(navigation.pageIds).toEqual(['home', 'role', 'prepare', 'application']);
+    expect(navigation.navigationGroups().map(group => group.label)).toEqual([undefined, 'Applications']);
+  });
+
+  it('shows the Queue to reviewers, but never lists the application page in the sidebar', () => {
+    const navigation = PageNavigation.forActions(actionsOf('Preparer', 'Reviewer'));
+    expect(navigation.pageIds).toContain('queue');
+    const application = navigation.navigationGroups().flatMap(group => group.items).find(item => item.id === 'application');
+    expect(application?.hidden).toBe(true);
   });
 
   it('shows an Admin every page', () => {

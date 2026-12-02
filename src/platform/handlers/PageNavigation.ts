@@ -9,7 +9,7 @@
  */
 import { Action } from '../authorization/Actions';
 
-export type PageId = 'home' | 'role' | 'access' | 'audit';
+export type PageId = 'home' | 'role' | 'prepare' | 'queue' | 'application' | 'access' | 'audit';
 
 /** A page as the sidebar shows it */
 export type PageDefinition = {
@@ -22,6 +22,8 @@ export type PageDefinition = {
    * (the UI omits what the roles don't allow). Absent: every signed-in user sees it.
    */
   requires?: Action[];
+  /** Not listed in the sidebar: reached by links (e.g. one application's page, #application/<id>) */
+  hidden?: boolean;
 };
 
 /** A sidebar group. A group without a label is listed with no heading (the Overview, at the top) */
@@ -52,6 +54,14 @@ export const DEFAULT_PAGE_GROUPS: PageGroupDefinition[] = [
       { id: 'home', label: 'Home', icon: 'fa-house' },
       // The role guides: everyone has at least the implicit Preparer role
       { id: 'role', label: 'Your role', icon: 'fa-circle-info' },
+    ]
+  },
+  {
+    label: 'Applications',
+    pages: [
+      { id: 'prepare', label: 'Prepare', icon: 'fa-file-pen', requires: ['application:prepare'] },
+      { id: 'queue', label: 'Queue', icon: 'fa-inbox', requires: ['application:review', 'application:decide', 'application:administer'] },
+      { id: 'application', label: 'Application', icon: 'fa-file-lines', requires: ['application:prepare'], hidden: true },
     ]
   },
   {

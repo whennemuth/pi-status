@@ -196,6 +196,14 @@ window.addEventListener('load', function () {
         App.registerPage('audit', { load: () => auditTrailPage.load() });
     }
 
+    // Local, offline runs only: sign in as another sample person
+    const localUserSwitcher = document.getElementById('localUserSwitcher');
+    if (localUserSwitcher) {
+        localUserSwitcher.addEventListener('change', function () {
+            window.location.assign(`/local/switch-user?user=${encodeURIComponent(this.value)}`);
+        });
+    }
+
     // Landscape navigator: go to the chosen landscape
     const landscapeNavigator = document.getElementById('landscapeNavigator');
     if (landscapeNavigator) {

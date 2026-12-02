@@ -62,7 +62,7 @@ or a designee, always comes last.
 ## Who takes part
 
 ```mermaid
-flowchart LR
+flowchart TD
   preparer["Preparer<br/>(any BU user)"] -->|"sends the draft to"| submitter["Submitter<br/>(the applicant's department)"]
   submitter -->|"submits to"| reviewers["Reviewers<br/>(chair or director, dean, ...)"]
   reviewers -->|"endorse, then"| approver["Final approver"]

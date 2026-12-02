@@ -21,6 +21,7 @@ import { PageNavigation } from '../platform/handlers/PageNavigation';
 import { Authenticator } from '../platform/services/Authentication';
 import { Request } from '../platform/services/Request';
 import { TemplateService } from '../platform/services/TemplateService';
+import { answerApplicationRoute } from './ApplicationRoutes';
 import { guidesFor } from '../services/Guides';
 import { ServiceProvider } from '../services/ServiceProvider';
 
@@ -126,11 +127,13 @@ async function route(request: Request, access: RequestAccess, audit: AuditTrail)
     case '/api/access/assignments':
       return handleAccess(request, access, audit);
 
-    default:
+    default: {
       if (path.startsWith('/api/access/assignments/')) {
         return handleAccess(request, access, audit);
       }
-      return htmlResponse(404, '<h1>404 - Page Not Found</h1>');
+      const application = await answerApplicationRoute(request, access);
+      return application ?? htmlResponse(404, '<h1>404 - Page Not Found</h1>');
+    }
   }
 }
 
@@ -146,6 +149,25 @@ export const capabilities = (actions: readonly Action[], impersonating: boolean)
   can: Object.fromEntries(ACTIONS.map(action => [camelCaseAction(action), actions.includes(action)])) as Record<string, boolean>,
   mayChange: !impersonating
 });
+
+/**
+ * Local, offline runs only: the top bar's switcher between the sample users, so one browser can walk the workflow as
+ * each of them. The local sign-in answers the switch (scripts/LocalSignIn.ts); a deployed app never shows it.
+ */
+const localUserSwitcher = (access: RequestAccess): { localUserSwitcher?: { users: { buPrincipal: string; label: string; selected: boolean }[] } } => {
+  if (!ServiceProvider.isOffline() || process.env.LOCAL_USER_SWITCHER !== 'true') {
+    return {};
+  }
+  const { SWITCHABLE_USERS } = require('../services/offline/SampleData') as typeof import('../services/offline/SampleData');
+  return {
+    localUserSwitcher: {
+      users: SWITCHABLE_USERS.map(person => ({
+        buPrincipal: person.buPrincipal!, label: `${person.name} (${person.about})`,
+        selected: person.buPrincipal === access.principal.buPrincipal
+      }))
+    }
+  };
+};
 
 /** 'access:admin' → 'accessAdmin', a name Mustache can look up */
 export const camelCaseAction = (action: Action): string =>
@@ -183,6 +205,7 @@ async function renderApp(request: Request, requestedPage: string | undefined, ac
       // The Your role page: a guide per role held (the impersonated person's while impersonating), then the overview
       guides: guidesFor(roles.map(role => role.name), TemplateService.getGuides()),
       ...(viewedAs && { viewedAsLabel: viewedAs.label }),
+      ...localUserSwitcher(access),
       ...navigationBar,
       styles: TemplateService.getStyles(),
       scripts: TemplateService.getScripts()

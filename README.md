@@ -40,15 +40,33 @@ Each person sees only what their roles allow; the app's "Your role" page explain
 ```bash
 npm install
 npm run dev                                   # http://localhost:3000/, signed in as bugs, an Admin
-npm run dev -- --user porky --roles Submitter # another user and roles
+npm run dev -- --user porky                   # start as another sample person, with their sample roles
+npm run dev -- --user porky --roles Submitter # ... or with the roles given
 npm run dev -- --roles none                   # only the implicit Preparer role
 npm run dev -- --auth none                    # public mode, no sign-in
 npm run dev:watch                             # restart when a TypeScript file changes
 ```
 
-The local server runs offline, on in-memory stand-in services, with a local sign-in standing in for Shibboleth. Its
-settings can also go in `scripts/LocalLaunch.env` (copy `scripts/LocalLaunch.env.example`). Templates, CSS and page
-scripts are read from their files on each page load, so a reload shows a change.
+The local server runs offline, on in-memory services over sample data (`src/services/offline/`), with a local sign-in
+standing in for Shibboleth. Its settings can also go in `scripts/LocalLaunch.env` (copy
+`scripts/LocalLaunch.env.example`). Templates, CSS and page scripts are read from their files on each page load, so a
+reload shows a change; changes to the sample applications last until the server restarts.
+
+**Walking the workflow:** the top bar's "Signed in as" list (local runs only) switches between the sample people, so
+one browser can prepare, submit, review and decide an application as each of them:
+
+| Person | Role |
+|---|---|
+| Bugs Bunny | Admin |
+| Porky Pig, Petunia Pig | Submitters for Animation and Gadgetry |
+| Daffy Duck, Hector the Bulldog | Chairs of Animation and Gadgetry |
+| Tweety Bird (delegate: Sylvester the Cat), Henery Hawk | Deans of Cartoon Arts and Engineering Mischief |
+| Elmer Fudd | OR staffer |
+| Yosemite Sam | Final approver |
+| Foghorn Leghorn | Status viewer |
+| Marvin the Martian | Preparer only |
+
+Applicants such as Wile E. Coyote and Road Runner don't use the app. The sample applications cover every status.
 
 Roles: `StatusViewer`, `Submitter`, `Reviewer`, `FinalApprover`, `ORStaffer`, `Admin`; every signed-in user also holds
 `Preparer`.
@@ -70,9 +88,9 @@ npx cdk synth      # -c landscape=<name> reads context/<name>.context.json
 | `bin/`, `lib/` | The CDK app and stack (one stack per landscape) |
 | `context/` | `IContext.ts`, the loader, and `example.context.json`. Real context files are git-ignored |
 | `src/platform/` | Pieces copied from `integration-huron-person-fargate/dashboard` and adapted (each file names its source): authorization, audit, origin verification, templates, local server |
-| `src/handlers/` | The Lambda handler |
-| `src/services/` | `ServiceProvider`, and the application services as they are added |
-| `src/domain/` | The workflow rules (still to be written) |
+| `src/handlers/` | The Lambda handler, and the application routes (`ApplicationRoutes.ts`) |
+| `src/services/` | `ServiceProvider`, the service interfaces (`ServiceTypes.ts`), and their offline implementations over sample data (`offline/`) |
+| `src/domain/` | The application model, the form definition, and the workflow rules (`Workflow.ts`): what each viewer may do with an application, and what each action does |
 | `templates/`, `public/` | The page frame, one partial per page (`templates/partials/<id>-page.mustache`), CSS and page scripts. Scripts load in `src/platform/services/AssetManifest.ts` order |
 | `scripts/` | `BuildTemplates.ts`, the local launcher and local sign-in |
 

@@ -34,7 +34,7 @@
                         {{#navigation}}
                         {{#label}}<div class="app-nav-group" role="presentation">{{label}}</div>{{/label}}
                         {{#items}}
-                        <button class="nav-link {{#active}}active{{/active}}"
+                        <button class="nav-link {{#active}}active{{/active}} {{#hidden}}d-none{{/hidden}}"
                                 id="{{id}}-tab"
                                 data-bs-toggle="pill"
                                 data-bs-target="#{{id}}"
@@ -78,6 +78,17 @@
                         </select>
                     </div>
                     {{/landscapeNavigator}}
+                    {{#localUserSwitcher}}
+                    <!-- Local, offline runs only: sign in as another sample person -->
+                    <div class="app-topbar-item">
+                        <label for="localUserSwitcher" class="app-topbar-label d-none d-md-inline">Signed in as</label>
+                        <select id="localUserSwitcher" class="form-select form-select-sm local-user-switcher" aria-label="Sign in as another sample person (local runs only)">
+                            {{#users}}
+                            <option value="{{buPrincipal}}" {{#selected}}selected{{/selected}}>{{label}}</option>
+                            {{/users}}
+                        </select>
+                    </div>
+                    {{/localUserSwitcher}}
                     {{#impersonate}}
                     {{#start}}
                     <!-- Only for a user whose own roles allow it: the one control hidden by role -->

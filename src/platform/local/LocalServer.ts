@@ -21,7 +21,7 @@ export type LocalResponse = {
  */
 export interface LocalRequestDecorator {
   /** Answer a request the deployed Lambda never sees (e.g. /logout), or return undefined to pass it on */
-  respond?(path: string): LocalResponse | undefined;
+  respond?(path: string, query?: Record<string, string>): LocalResponse | undefined;
   /** Change the event before the Lambda handler gets it, as what sits in front of the Lambda would */
   decorate(event: { headers: { [name: string]: string } }): void;
 }
@@ -75,7 +75,7 @@ app.all('*', async (req, res) => {
     console.log(`${req.method} ${req.path}`);
 
     // A request the deployed Lambda never sees, answered by what stands in for the edge functions
-    const local = requestDecorator?.respond?.(req.path);
+    const local = requestDecorator?.respond?.(req.path, req.query as Record<string, string>);
     if (local) {
       res.status(local.statusCode).set(local.headers ?? {}).send(local.body);
       return;

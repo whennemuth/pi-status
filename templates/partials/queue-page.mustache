@@ -1,0 +1,34 @@
+<!-- Queue: applications in review that the user reviews, decides or oversees (QueuePage, applications.js) -->
+<div class="tab-pane fade {{#queueActive}}show active{{/queueActive}}" id="queue" role="tabpanel" aria-labelledby="queue-tab">
+    <div class="page">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Queue</h1>
+                <p class="page-description">Applications you review, decide or oversee.</p>
+            </div>
+            <div class="page-actions">
+                <span class="refresh-stamp" data-refresh-stamp="queue"></span>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-action="refresh-queue"><i class="fas fa-rotate-right me-1"></i>Refresh</button>
+            </div>
+        </header>
+        <form class="queue-filters" data-queue-filters>
+            <select class="form-select form-select-sm" name="show" aria-label="Show">
+                <option value="mine">Waiting on me</option>
+                <option value="all">All I can see</option>
+            </select>
+            <select class="form-select form-select-sm" name="status" aria-label="Status">
+                <option value="">Any status</option>
+                <option value="InReview">In review</option>
+                <option value="Declined">Declined</option>
+                <option value="Returned">Returned for revision</option>
+                <option value="Approved">Approved</option>
+                <option value="Denied">Denied</option>
+                <option value="Withdrawn">Withdrawn</option>
+            </select>
+            <select class="form-select form-select-sm" name="unit" aria-label="Unit"><option value="">Any unit</option></select>
+        </form>
+        <section class="page-section">
+            <div class="surface surface-flush" data-queue-list></div>
+        </section>
+    </div>
+</div>

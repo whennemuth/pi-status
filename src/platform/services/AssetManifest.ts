@@ -5,7 +5,7 @@
  */
 
 /** public/js/<name>.js, inlined in this order */
-export const SCRIPTS = ['page-state', 'paged-table', 'administration', 'guides', 'app'] as const;
+export const SCRIPTS = ['page-state', 'paged-table', 'administration', 'guides', 'applications', 'application', 'prepare', 'app'] as const;
 
 /** public/css/<name>.css, inlined in this order */
 export const STYLESHEETS = ['app'] as const;

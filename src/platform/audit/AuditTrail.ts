@@ -46,7 +46,15 @@ export const describeRequest = (path: string, body: string | null): { target?: s
       const roles = Array.isArray(fields.roles) ? `roles=${fields.roles.join(',') || 'none'}` : undefined;
       return { target: `${count} ${count === 1 ? 'person' : 'people'}`, ...(roles && { detail: roles }) };
     }
+    case '/api/applications':
+      // A new draft: who it's for
+      return { target: text(fields.applicantBuid) ?? (fields.forMyself ? 'themselves' : text(fields.notFound?.name)), detail: 'new draft' };
     default: {
+      // An application: its id, and the action taken on it
+      const application = path.match(/^\/api\/applications\/([A-Z0-9-]+)(?:\/actions\/([a-z-]+))?$/);
+      if (application) {
+        return { target: application[1], ...(application[2] && { detail: application[2] }) };
+      }
       // One person's assignments: the person, and the roles they were given
       const person = path.match(/^\/api\/access\/assignments\/([^/]+)$/)?.[1];
       if (!person) {
