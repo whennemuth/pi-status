@@ -34,6 +34,13 @@ read a whole README into context or re-read a section you have already read.
 - `npx cdk diff` — compare against the deployed stack.
 - `npx cdk deploy` changes a real AWS account. Ask the user first.
 
+## Project memory
+
+The project's own memory is in `CLAUDE.md` at the root (rules, gotchas, related projects) and in the `CLAUDE.md` of
+`src/`, `src/platform/`, `public/`, `public/guides/` and `scripts/`, each holding only that directory's gotchas and
+linking to PLAN.md and the README for the rest. Read the root one first, then the one for the directory you're
+working in. Keep them, `PLAN.md` and the README current as the code changes.
+
 ## More resources
 
 - [AWS CDK Reference](https://docs.aws.amazon.com/cdk/api/)
