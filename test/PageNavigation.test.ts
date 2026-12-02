@@ -22,6 +22,19 @@ describe('the pages a user sees (the UI omits what the roles do not allow)', () 
     expect(application?.hidden).toBe(true);
   });
 
+  it('shows the OR staffer the workspace, people, reports and configuration, and a status viewer people and reports', () => {
+    expect(PageNavigation.forActions(actionsOf('Preparer', 'ORStaffer')).pageIds).toEqual(expect.arrayContaining(['workspace', 'status', 'reports', 'configuration']));
+    const viewer = PageNavigation.forActions(actionsOf('Preparer', 'StatusViewer')).pageIds;
+    expect(viewer).toEqual(expect.arrayContaining(['status', 'reports']));
+    expect(viewer).not.toContain('configuration');
+  });
+
+  it('shows a submitter the people page (to renew), but not the reports', () => {
+    const ids = PageNavigation.forActions(actionsOf('Preparer', 'Submitter')).pageIds;
+    expect(ids).toContain('status');
+    expect(ids).not.toContain('reports');
+  });
+
   it('shows an Admin every page', () => {
     const navigation = PageNavigation.forActions(actionsOf('Preparer', 'Admin'));
     expect(navigation.pageIds).toEqual(DEFAULT_PAGE_GROUPS.flatMap(group => group.pages.map(page => page.id)));

@@ -12,10 +12,19 @@ The app's own code; the copied code is in `platform/` (its own CLAUDE.md).
   application, and the pages show only those controls. They're a first cut, written for the mockups.
 - **The form is `domain/FormDefinition.ts`,** versioned: add a version rather than editing one in use. The pages
   render the form and the read-only answers from it (`FormRules` in `public/js/application.js` mirrors `applies()`).
-- **`services/ServiceProvider.ts`:** offline (`LOCAL_OFFLINE=true`, never in Lambda) every store is in memory. The
-  application, people and directory services exist only offline so far and refuse to start elsewhere, so sample data
+- **`services/ServiceProvider.ts`:** offline (`LOCAL_OFFLINE=true`, never in Lambda) every store is in memory. Every
+  application service (applications, people, directory, PI status, reports, configuration, organizations) exists only
+  offline so far and refuses to start elsewhere, so sample data
   can never be served by a deployed app. Offline, every sample person has their sample roles; `USER_ROLES` overrides
   the local user's.
-- **`services/offline/SampleData.ts`** holds the sample people (Looney Tunes, never real people), units, approver
-  directory and applications. The local user switcher lists the people who aren't only applicants.
+- **Routes come from the configuration:** `OfflineDirectory.routeFor()` takes the plate the pairings choose
+  (`choosePlate`) and fills it walking up the organization tree from the applicant's unit (`fillPlate`); a role with no
+  one in the directory becomes an `unassigned` step. The pre-check is `classify()` over the eligibility rules.
+- **PI status is the grants:** approving creates one (`OfflineApplications.act`); Approaching and Expired follow from
+  the dates (`shownState`) and are never stored. A person's latest grant is their status.
+- **`/api/form-definition` also carries the condition picklist and the plate roles,** and the browser caches it:
+  saving the configuration clears that cache (`ApplicationsApi.formRequest`).
+- **`services/offline/SampleData.ts`** holds the sample people (Looney Tunes, never real people), organizations, the
+  approver directory, plates, pairings, applications and grants. The grants meant to be approaching expiration are dated
+  from today, so they stay that way. The local user switcher lists the people who aren't only applicants.
 - **`services/Guides.ts`:** `ROLE_GUIDES` must name a guide for every catalog role; a test fails otherwise.

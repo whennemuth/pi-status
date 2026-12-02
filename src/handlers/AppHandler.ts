@@ -22,6 +22,7 @@ import { Authenticator } from '../platform/services/Authentication';
 import { Request } from '../platform/services/Request';
 import { TemplateService } from '../platform/services/TemplateService';
 import { answerApplicationRoute } from './ApplicationRoutes';
+import { answerOfficeRoute } from './OfficeRoutes';
 import { guidesFor } from '../services/Guides';
 import { ServiceProvider } from '../services/ServiceProvider';
 
@@ -131,8 +132,8 @@ async function route(request: Request, access: RequestAccess, audit: AuditTrail)
       if (path.startsWith('/api/access/assignments/')) {
         return handleAccess(request, access, audit);
       }
-      const application = await answerApplicationRoute(request, access);
-      return application ?? htmlResponse(404, '<h1>404 - Page Not Found</h1>');
+      const answer = await answerApplicationRoute(request, access) ?? await answerOfficeRoute(request, access);
+      return answer ?? htmlResponse(404, '<h1>404 - Page Not Found</h1>');
     }
   }
 }

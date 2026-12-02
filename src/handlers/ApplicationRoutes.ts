@@ -9,11 +9,13 @@
  *   PUT    /api/applications/{id}                  edit a draft or a returned application
  *   DELETE /api/applications/{id}                  delete a draft that was never submitted
  *   POST   /api/applications/{id}/actions/{action} submit, endorse, decline, approve, ... { reason, note, ... }
- *   GET    /api/form-definition                    the form, and the category labels
+ *   GET    /api/form-definition                    the form, the category labels, the units, the condition picklist and
+ *                                                  the plate roles (for requirements, conditions and route changes)
  *   GET    /api/people/search?q=                   people by name or BUID
  *   GET    /api/precheck?buid=                     the eligibility pre-check
  */
 import { CATEGORY_LABELS } from '../domain/Application';
+import { lockedLabels } from '../domain/Configuration';
 import { CURRENT_FORM, FORMS } from '../domain/FormDefinition';
 import { APPLICATION_ACTIONS, ApplicationAction, Viewer } from '../domain/Workflow';
 import { RequestAccess } from '../platform/authorization/RequestGate';
@@ -62,7 +64,11 @@ export async function answerApplicationRoute(request: Request, access: RequestAc
   try {
     if (path === '/api/form-definition') {
       const units = await ServiceProvider.getDirectoryService().units();
-      return json(200, { form: CURRENT_FORM, forms: FORMS, categories: CATEGORY_LABELS, units });
+      const config = ServiceProvider.getConfigurationService().current();
+      return json(200, {
+        form: CURRENT_FORM, forms: FORMS, categories: CATEGORY_LABELS, units,
+        conditions: config.conditions, buffet: config.plates.buffet, lockedRoles: lockedLabels(config)
+      });
     }
     if (path === '/api/people/search') {
       return json(200, { people: await ServiceProvider.getPeopleService().search(request.queryParams.q ?? '') });

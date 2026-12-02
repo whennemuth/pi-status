@@ -9,7 +9,7 @@
  */
 import { Action } from '../authorization/Actions';
 
-export type PageId = 'home' | 'role' | 'prepare' | 'queue' | 'application' | 'access' | 'audit';
+export type PageId = 'home' | 'role' | 'prepare' | 'queue' | 'workspace' | 'application' | 'status' | 'reports' | 'configuration' | 'access' | 'audit';
 
 /** A page as the sidebar shows it */
 export type PageDefinition = {
@@ -61,12 +61,22 @@ export const DEFAULT_PAGE_GROUPS: PageGroupDefinition[] = [
     pages: [
       { id: 'prepare', label: 'Prepare', icon: 'fa-file-pen', requires: ['application:prepare'] },
       { id: 'queue', label: 'Queue', icon: 'fa-inbox', requires: ['application:review', 'application:decide', 'application:administer'] },
+      { id: 'workspace', label: 'OR workspace', icon: 'fa-briefcase', requires: ['application:administer'] },
       { id: 'application', label: 'Application', icon: 'fa-file-lines', requires: ['application:prepare'], hidden: true },
+    ]
+  },
+  {
+    label: 'PI status',
+    pages: [
+      // Submitters look up the people of their units, to renew their PI status
+      { id: 'status', label: 'People', icon: 'fa-id-badge', requires: ['status:read', 'application:administer', 'application:submit'] },
+      { id: 'reports', label: 'Reports', icon: 'fa-chart-column', requires: ['reports:read'] },
     ]
   },
   {
     label: 'Administration',
     pages: [
+      { id: 'configuration', label: 'Configuration', icon: 'fa-sliders', requires: ['configuration:edit'] },
       { id: 'access', label: 'Access', icon: 'fa-user-shield', requires: ['access:admin'] },
       { id: 'audit', label: 'Audit trail', icon: 'fa-list-check', requires: ['audit:read'] },
     ]

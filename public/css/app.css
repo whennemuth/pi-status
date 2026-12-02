@@ -1906,3 +1906,324 @@ button.app-user:focus-visible {
     width: auto;
     max-width: 16rem;
 }
+
+.app-picklist {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+}
+
+.queue-filters .form-control {
+    width: auto;
+    min-width: 14rem;
+}
+
+/* ==========================================================================
+   PI status (People, Reports) and the OR workspace
+   ========================================================================== */
+
+.status-headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 1.0625rem;
+}
+
+.status-headline-label {
+    font-weight: 600;
+}
+
+.status-headline .status-badge {
+    font-size: 1rem;
+}
+
+.status-headline-detail {
+    color: var(--hp-text-secondary);
+}
+
+.status-huron {
+    margin: 0 0 0.5rem;
+    padding: 0.75rem;
+    background-color: var(--hp-surface-muted);
+    border: 1px solid var(--hp-border);
+    border-radius: var(--hp-radius-sm);
+    font-family: var(--hp-font-mono);
+    font-size: 0.8125rem;
+}
+
+.workspace-emails {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 0.875rem;
+}
+
+.workspace-emails li {
+    padding: 0.75rem 1rem;
+}
+
+.workspace-emails li + li {
+    border-top: 1px solid var(--hp-border);
+}
+
+.report-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.75rem;
+}
+
+.report-tile {
+    padding: 0.875rem 1rem;
+}
+
+.report-tile-value {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.report-tile-label {
+    font-weight: 500;
+}
+
+.report-tile .secondary {
+    font-size: 0.8125rem;
+}
+
+.report-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.report-heading .section-title {
+    margin: 0 auto 0 0;
+}
+
+.report-window {
+    width: auto;
+}
+
+/* ==========================================================================
+   Configuration
+   ========================================================================== */
+
+.config-tabs {
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.config-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.config-toolbar .form-select {
+    width: auto;
+}
+
+.config-narrow {
+    max-width: 24rem;
+}
+
+.config-percent {
+    width: 5.5rem;
+}
+
+.config-table td {
+    vertical-align: middle;
+}
+
+.config-table .form-select,
+.config-table .form-control {
+    min-width: 8rem;
+}
+
+.config-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.config-row-buttons {
+    display: inline-flex;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+
+.config-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.config-footer > .secondary:first-child {
+    margin-right: auto;
+}
+
+.config-durations .form-label:not(:first-child) {
+    margin-top: 0.75rem;
+}
+
+.config-email + .config-email {
+    margin-top: 0.75rem;
+}
+
+/* The plate builder: stages as columns of role chips, the buffet below */
+.plate-stages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.plate-stage,
+.plate-buffet {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 13rem;
+    min-height: 6rem;
+    padding: 0.75rem;
+    border: 1px dashed var(--hp-border-strong);
+    border-radius: var(--hp-radius);
+    background-color: var(--hp-surface-muted);
+}
+
+.plate-buffet {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    min-height: 3.5rem;
+}
+
+.plate-stage-label {
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+.plate-stage-new {
+    background-color: transparent;
+}
+
+.plate-stage-final {
+    border-style: solid;
+}
+
+.plate-drop-over {
+    border-color: var(--hp-accent);
+    background-color: var(--hp-accent-subtle);
+}
+
+.plate-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--hp-border-strong);
+    border-radius: var(--hp-radius-sm);
+    background-color: var(--hp-surface);
+    font-size: 0.875rem;
+    cursor: grab;
+}
+
+.plate-chip-locked {
+    border-color: #6f42c1;
+    background-color: #ece6f6;
+}
+
+.plate-stage-final .plate-chip {
+    cursor: default;
+}
+
+.plate-chip-button {
+    padding: 0 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--hp-text-secondary);
+    line-height: 1;
+}
+
+.plate-chip-button:hover:not(:disabled) {
+    color: var(--hp-accent);
+}
+
+.plate-chip-button:disabled {
+    opacity: 0.35;
+}
+
+.people-picker {
+    position: relative;
+    min-width: 12rem;
+}
+
+.people-picker-matches {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.people-picker-matches .btn-link {
+    padding: 0;
+}
+
+/* Changing a route in progress */
+.route-edit-stages {
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+}
+
+.route-edit-stages > li {
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid var(--hp-border);
+}
+
+.route-edit-stages > li + li {
+    margin-top: 0.375rem;
+}
+
+.route-edit-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    padding: 0.25rem 0;
+}
+
+.route-edit-move {
+    width: auto;
+}
+
+.route-edit-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.route-edit-add .form-select {
+    width: auto;
+}
+
+.route-edit-picker {
+    flex-basis: 100%;
+    max-width: 24rem;
+    margin-top: 0.375rem;
+}
+
+.app-action-form[data-route-editor] {
+    max-width: 52rem;
+}

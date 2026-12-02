@@ -1,0 +1,21 @@
+<!-- Configuration (ConfigurationPage, configuration.js): plates, pairings, the approver directory, conditions, durations, eligibility rules, emails -->
+<div class="tab-pane fade {{#configurationActive}}show active{{/configurationActive}}" id="configuration" role="tabpanel" aria-labelledby="configuration-tab">
+    <div class="page">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Configuration</h1>
+                <p class="page-description">How applications are routed and checked, and what the app sends. Each part is saved on its own, as a new version; applications already submitted keep their own route.</p>
+            </div>
+        </header>
+        <ul class="nav nav-tabs config-tabs" role="tablist" data-config-tabs>
+            <li class="nav-item"><button class="nav-link active" type="button" data-config-tab="plates">Plates</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-config-tab="pairings">Pairings</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-config-tab="directory">Approver directory</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-config-tab="conditions">Conditions</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-config-tab="durations">Durations</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-config-tab="eligibility">Eligibility rules</button></li>
+            <li class="nav-item"><button class="nav-link" type="button" data-config-tab="emails">Emails</button></li>
+        </ul>
+        <div data-config-content></div>
+    </div>
+</div>

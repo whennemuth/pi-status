@@ -19,6 +19,7 @@ class ApplicationPage {
         withdraw: { label: 'Withdraw', icon: 'fa-box-archive', style: 'outline-secondary', asks: 'optional-reason', prompt: 'Why is it withdrawn? (optional)' },
         reopen: { label: 'Reopen', icon: 'fa-folder-open', style: 'outline-secondary', asks: 'optional-reason', prompt: 'Why is it reopened?' },
         'confirm-dispute': { label: 'Confirm the applicant may apply', icon: 'fa-user-check', style: 'outline-primary' },
+        'change-route': { label: 'Change route', icon: 'fa-route', style: 'outline-secondary', asks: 'route' },
         delete: { label: 'Delete draft', icon: 'fa-trash', style: 'outline-danger' }
     };
 
@@ -58,6 +59,7 @@ class ApplicationPage {
 
     render(view) {
         this.view = view;
+        this.routeEditor = undefined;
         const a = view.application;
         const can = (action) => view.allowed.includes(action) && App.mayChange;
         const categories = this.form.categories;
@@ -70,6 +72,7 @@ class ApplicationPage {
                         · ${Html.escape(view.unit.name)}${view.unit.school ? `, ${Html.escape(view.unit.school.name)}` : ''}
                         · ${Html.escape(categories[a.category] || 'Category not chosen')}
                         · ${Html.escape(AppText.approvalType(a.approvalType))}
+                        ${a.renews ? ` · ${Html.tag(`Renews ${a.renews}`)}` : ''}
                     </p>
                 </div>
             </header>
@@ -101,6 +104,9 @@ class ApplicationPage {
             notices.push([d && d.confirmedBy ? 'info' : 'warning', 'fa-user-shield',
                 `<strong>Pre-check:</strong> ${Html.escape(a.precheck.basis)}.` +
                 (d ? ` Explanation: ${Html.escape(d.explanation)}. ${d.confirmedBy ? `Confirmed by ${Html.escape(this.name(d.confirmedBy))}.` : 'Waiting for an OR staffer to confirm.'}` : '')]);
+        }
+        if (a.precheck.class === 'not-found' && App.can('application:administer') && App.mayChange) {
+            notices.push(['info', 'fa-envelope', `Not in BU's systems yet, so they have no BU login. <button type="button" class="btn btn-sm btn-outline-primary ms-2" data-invite>Send an invitation</button>`]);
         }
         if (!a.applicant.inHuron && a.status !== 'Draft') {
             notices.push(['info', 'fa-circle-info', 'The applicant isn\'t in Huron yet. Nothing waits on that before approval; the status is written to Huron once they are.']);
@@ -140,7 +146,7 @@ class ApplicationPage {
                             <li class="app-step">
                                 <span class="app-step-role">${Html.escape(step.role)}</span>
                                 <span class="app-step-who">${Html.escape(step.assignee.name)}${step.actedBy && step.assignee.kind === 'role' ? ` (${Html.escape(this.name(step.actedBy))})` : ''}</span>
-                                ${state === 'later' && !step.action ? '' : this.stepState(step)}
+                                ${step.assignee.kind === 'unassigned' ? Html.badge('Unassigned', 'danger') : state === 'later' && !step.action ? '' : this.stepState(step)}
                                 ${step.actedAt ? `<span class="secondary">${Html.escape(AppText.dateTime(step.actedAt))}</span>` : ''}
                                 ${step.reason ? `<div class="app-step-reason">${Html.escape(step.reason)}</div>` : ''}
                             </li>`).join('')}
@@ -174,7 +180,8 @@ class ApplicationPage {
         }).join('');
         const add = can('add-requirement') ? `
             <form class="app-inline-form" data-form="add-requirement">
-                <input class="form-control form-control-sm" name="text" placeholder="Something that must be satisfied before approval" required>
+                <input class="form-control form-control-sm" name="text" list="conditionPicklist" placeholder="Something that must be satisfied before approval: type, or pick from the list" required>
+                <datalist id="conditionPicklist">${(this.form.conditions || []).map(c => `<option value="${Html.escape(c)}">`).join('')}</datalist>
                 <button class="btn btn-sm btn-outline-primary" type="submit">Add requirement</button>
             </form>` : '';
         return `
@@ -268,7 +275,18 @@ class ApplicationPage {
             holder.querySelector('input').focus();
             return;
         }
-        if (event.target.closest('[data-cancel]')) {
+        const condition = event.target.closest('[data-add-condition]');
+        if (condition) {
+            const area = condition.closest('form').querySelector('[name="conditions"]');
+            area.value = `${area.value.trim() ? `${area.value.trim()}
+` : ''}${condition.dataset.addCondition}`;
+            return;
+        }
+        if (event.target.closest('[data-invite]')) {
+            postSectionData('/api/invitations', { applicationId: this.view.application.id }).catch(error => this.showError(error));
+            return;
+        }
+        if (event.target.closest('[data-cancel]') && !event.target.closest('[data-route-editor]')) {
             event.target.closest('form').remove();
         }
     }
@@ -276,6 +294,10 @@ class ApplicationPage {
     startAction(action) {
         const spec = ApplicationPage.ACTIONS[action];
         const holder = this.content.querySelector('[data-act-form]');
+        if (this.routeEditor) {
+            this.routeEditor.close();
+            this.routeEditor = undefined;
+        }
         if (action === 'delete') {
             if (window.confirm('Delete this draft? This can\'t be undone.')) {
                 ApplicationsApi.remove(this.view.application.id)
@@ -286,6 +308,10 @@ class ApplicationPage {
         }
         if (!spec.asks) {
             this.run(action, {});
+            return;
+        }
+        if (spec.asks === 'route') {
+            this.routeEditor = new RouteEditor(holder, this.view, this.form, (input) => this.run('change-route', input), () => { this.routeEditor = undefined; holder.replaceChildren(); });
             return;
         }
         // Today in the viewer's own time zone, not UTC
@@ -301,7 +327,8 @@ class ApplicationPage {
             approve: `<label class="form-label">Effective date</label>
                       <input class="form-control form-control-sm app-date" type="date" name="effectiveDate" value="${today}">
                       <label class="form-label mt-2">Conditions of approval (one per line, optional)</label>
-                      <textarea class="form-control" name="conditions" rows="2"></textarea>`
+                      <textarea class="form-control" name="conditions" rows="2"></textarea>
+                      ${(this.form.conditions || []).length ? `<div class="app-picklist"><span class="secondary">From the picklist:</span> ${this.form.conditions.map(c => `<button type="button" class="btn btn-sm btn-outline-secondary" data-add-condition="${Html.escape(c)}">${Html.escape(c)}</button>`).join('')}</div>` : ''}`
         }[spec.asks];
         holder.innerHTML = `
             <form class="app-action-form surface" data-form="${action}">
@@ -317,7 +344,7 @@ class ApplicationPage {
 
     onSubmit(event) {
         const form = event.target.closest('form[data-form]');
-        if (!form) return;
+        if (!form || form.closest('[data-route-editor]')) return;
         event.preventDefault();
         const data = new FormData(form);
         const action = form.dataset.form;
@@ -348,6 +375,219 @@ class ApplicationPage {
     showError(error) {
         const holder = this.content.querySelector('[data-act-form]') || this.content;
         holder.insertAdjacentHTML('afterbegin', `<div class="alert alert-danger app-notice" role="alert">${Html.escape(error.message)}</div>`);
+    }
+}
+
+/**
+ * Changing a route in progress (OR staffers): reassign, move or remove the steps whose reviewers haven't acted, add
+ * steps and stages, with a required reason. Completed stages and acted steps are shown but can't change, the roles every
+ * route keeps can't be removed, and the final approver stays alone and last; the server checks all of it again.
+ */
+class RouteEditor {
+    constructor(holder, view, form, submit, cancel) {
+        this.holder = holder;
+        this.view = view;
+        this.form = form;
+        this.submit = submit;
+        this.cancel = cancel;
+        this.open = view.openStage;
+        this.stages = view.application.route.map((stage, i) => ({
+            complete: i < view.openStage,
+            steps: stage.steps.map(step => ({ id: step.id, role: step.role, kind: step.kind, assignee: step.assignee, acted: !!step.action || !!step.skipped }))
+        }));
+        this.picking = undefined;
+        holder.addEventListener('click', this.onClick = (event) => this.click(event));
+        holder.addEventListener('input', this.onInput = (event) => this.input(event));
+        holder.addEventListener('change', this.onChange = (event) => this.change(event));
+        holder.addEventListener('submit', this.onSubmit = (event) => this.send(event));
+        this.render();
+    }
+
+    /** Stages a step may move to: open or later, never the final approver's */
+    targets() {
+        return this.stages.map((stage, i) => i).filter(i => i < this.stages.length - 1 && !this.stages[i].complete);
+    }
+
+    render() {
+        const last = this.stages.length - 1;
+        const locked = this.form.lockedRoles || [];
+        const roles = (this.form.buffet || []).filter(r => r.fill !== 'final');
+        const stageLabel = (i) => i === last ? 'Last stage' : `Stage ${i + 1}${this.stages[i].complete ? ' · complete' : i === this.open ? ' · open' : ''}`;
+        const targetOptions = (current) => [...this.targets().map(i => `<option value="${i}" ${i === current ? 'selected' : ''}>Stage ${i + 1}</option>`), '<option value="new">A new stage, before the final approver</option>'].join('');
+        const stepRow = (step, i, j) => {
+            const fixed = step.acted || this.stages[i].complete || i === last;
+            const picking = this.picking && this.picking.stage === i && this.picking.step === j;
+            return `
+                <li class="route-edit-step">
+                    <span class="app-step-role">${Html.escape(step.role)}</span>
+                    <span class="app-step-who">${Html.escape(step.assignee.name)}</span>
+                    ${step.assignee.kind === 'unassigned' ? Html.badge('Unassigned', 'danger') : ''}
+                    ${fixed ? `<span class="secondary">${step.acted ? 'Has acted: can\'t change' : i === last ? 'Always last' : 'Stage complete'}</span>` : `
+                        ${step.assignee.kind === 'role' ? '' : `<button type="button" class="btn btn-sm btn-outline-secondary" data-route-reassign="${i}.${j}">Reassign</button>`}
+                        <select class="form-select form-select-sm route-edit-move" data-route-move="${i}.${j}" aria-label="Move to">${targetOptions(i)}</select>
+                        ${locked.includes(step.role) ? '' : `<button type="button" class="btn btn-sm btn-outline-danger" data-route-remove="${i}.${j}" aria-label="Remove ${Html.escape(step.role)}"><i class="fas fa-xmark"></i></button>`}`}
+                    ${picking ? this.pickerHtml('reassign') : ''}
+                </li>`;
+        };
+        this.holder.innerHTML = `
+            <form class="app-action-form surface" data-route-editor>
+                <h3 class="app-answers-heading mt-0">Change the route</h3>
+                <p class="form-text">Only the steps whose reviewers haven't acted can change, so a decline can't be bypassed this way. Those the change puts in the open stage are told it's waiting on them.</p>
+                <ol class="route-edit-stages">
+                    ${this.stages.map((stage, i) => `<li><div class="app-stage-label">${stageLabel(i)}</div><ul class="app-steps">${stage.steps.map((step, j) => stepRow(step, i, j)).join('')}</ul></li>`).join('')}
+                </ol>
+                <div class="route-edit-add">
+                    <span class="form-label mb-0">Add a step:</span>
+                    <select class="form-select form-select-sm" data-route-add-role aria-label="Role">${roles.map(r => `<option value="${Html.escape(r.id)}">${Html.escape(r.label)}</option>`).join('')}</select>
+                    <select class="form-select form-select-sm" data-route-add-stage aria-label="Stage">${targetOptions(this.open)}</select>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-route-add>Choose who</button>
+                </div>
+                ${this.picking && this.picking.adding ? this.pickerHtml('add') : ''}
+                <div data-route-message></div>
+                <label class="form-label mt-2" for="routeReason">Why the route changes</label>
+                <textarea id="routeReason" class="form-control" name="reason" rows="2" required>${Html.escape(this.reason || '')}</textarea>
+                <div class="app-actions mt-2">
+                    <button class="btn btn-sm btn-primary" type="submit">Change the route</button>
+                    <button class="btn btn-sm btn-link" type="button" data-route-cancel>Cancel</button>
+                </div>
+            </form>`;
+        const search = this.holder.querySelector('[data-route-search]');
+        if (search) search.focus();
+    }
+
+    pickerHtml(kind) {
+        const office = kind === 'add' && this.picking.fill === 'office';
+        return office
+            ? `<div class="route-edit-picker"><button type="button" class="btn btn-sm btn-outline-primary" data-route-office>Add: any OR staffer</button>
+                <button type="button" class="btn btn-sm btn-link" data-route-unpick>Cancel</button></div>`
+            : `<div class="route-edit-picker">
+                <input class="form-control form-control-sm" data-route-search placeholder="Search for the person by name" autocomplete="off">
+                <ul class="people-picker-matches" data-route-matches></ul>
+                <button type="button" class="btn btn-sm btn-link" data-route-unpick>Cancel</button>
+            </div>`;
+    }
+
+    message(text) {
+        const holder = this.holder.querySelector('[data-route-message]');
+        if (holder) holder.innerHTML = `<div class="alert alert-warning app-notice mt-2">${Html.escape(text)}</div>`;
+    }
+
+    at(path) {
+        const [i, j] = path.split('.').map(Number);
+        return { i, j, step: this.stages[i].steps[j] };
+    }
+
+    /** Move a step to another stage (or a new one before the final approver's), dropping any stage left empty */
+    move(i, j, to) {
+        const [step] = this.stages[i].steps.splice(j, 1);
+        if (to === 'new') {
+            this.stages.splice(this.stages.length - 1, 0, { complete: false, steps: [step] });
+        } else {
+            this.stages[Number(to)].steps.push(step);
+        }
+        this.stages = this.stages.filter(stage => stage.steps.length);
+    }
+
+    keepReason() {
+        const area = this.holder.querySelector('[name="reason"]');
+        if (area) this.reason = area.value;
+    }
+
+    click(event) {
+        const t = event.target;
+        if (!t.closest('[data-route-editor]')) return;
+        this.keepReason();
+        if (t.closest('[data-route-cancel]')) return this.close(), this.cancel();
+        const reassign = t.closest('[data-route-reassign]');
+        if (reassign) {
+            const { i, j } = this.at(reassign.dataset.routeReassign);
+            this.picking = { stage: i, step: j };
+            return this.render();
+        }
+        const remove = t.closest('[data-route-remove]');
+        if (remove) {
+            const { i, j } = this.at(remove.dataset.routeRemove);
+            this.stages[i].steps.splice(j, 1);
+            this.stages = this.stages.filter(stage => stage.steps.length);
+            return this.render();
+        }
+        if (t.closest('[data-route-add]')) {
+            const roleId = this.holder.querySelector('[data-route-add-role]').value;
+            const role = (this.form.buffet || []).find(r => r.id === roleId);
+            if (!role) return;
+            this.picking = { adding: true, role: role.label, fill: role.fill, to: this.holder.querySelector('[data-route-add-stage]').value };
+            return this.render();
+        }
+        if (t.closest('[data-route-unpick]')) {
+            this.picking = undefined;
+            return this.render();
+        }
+        if (t.closest('[data-route-office]')) {
+            return this.place({ kind: 'role', role: 'ORStaffer', name: 'Office of Research' });
+        }
+        const pick = t.closest('[data-route-pick]');
+        if (pick) return this.place({ kind: 'person', buPrincipal: pick.dataset.routePick, name: pick.dataset.name });
+    }
+
+    /** Put the picked assignee on the step being reassigned, or on the step being added */
+    place(assignee) {
+        const p = this.picking;
+        if (p.adding) {
+            const step = { role: p.role, kind: 'review', assignee, acted: false };
+            if (p.to === 'new') {
+                this.stages.splice(this.stages.length - 1, 0, { complete: false, steps: [step] });
+            } else {
+                this.stages[Number(p.to)].steps.push(step);
+            }
+        } else {
+            this.stages[p.stage].steps[p.step].assignee = assignee;
+        }
+        this.picking = undefined;
+        this.render();
+    }
+
+    async input(event) {
+        if (!event.target.matches('[data-route-search]')) return;
+        const q = event.target.value.trim();
+        const list = this.holder.querySelector('[data-route-matches]');
+        if (q.length < 2) return list.replaceChildren();
+        try {
+            const { people } = await ApplicationsApi.search(q);
+            if (event.target.value.trim() !== q) return;
+            const withLogin = people.filter(p => p.buPrincipal);
+            list.innerHTML = withLogin.length
+                ? withLogin.map(p => `<li><button type="button" class="btn btn-link btn-sm" data-route-pick="${Html.escape(p.buPrincipal)}" data-name="${Html.escape(p.name)}">${Html.escape(p.name)}</button> <span class="secondary">${Html.escape(p.title || '')}</span></li>`).join('')
+                : '<li class="secondary">No one with a BU login found.</li>';
+        } catch (error) {
+            list.innerHTML = `<li class="text-danger">${Html.escape(error.message)}</li>`;
+        }
+    }
+
+    change(event) {
+        const select = event.target.closest('[data-route-move]');
+        if (!select) return;
+        this.keepReason();
+        const { i, j } = this.at(select.dataset.routeMove);
+        if (select.value !== String(i)) this.move(i, j, select.value);
+        this.render();
+    }
+
+    send(event) {
+        if (!event.target.closest('[data-route-editor]')) return;
+        event.preventDefault();
+        this.keepReason();
+        if (!this.reason || !this.reason.trim()) return this.message('Say why the route changes.');
+        this.submit({
+            reason: this.reason,
+            route: this.stages.map(stage => ({ steps: stage.steps.map(step => ({ ...(step.id && { id: step.id }), role: step.role, assignee: step.assignee })) }))
+        });
+    }
+
+    close() {
+        this.holder.removeEventListener('click', this.onClick);
+        this.holder.removeEventListener('input', this.onInput);
+        this.holder.removeEventListener('change', this.onChange);
+        this.holder.removeEventListener('submit', this.onSubmit);
     }
 }
 

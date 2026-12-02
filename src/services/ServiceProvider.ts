@@ -11,9 +11,14 @@ import { AuditStore, DynamoDbAuditStore, InMemoryAuditStore } from '../platform/
 import { DynamoDbRoleAssignmentStore, InMemoryRoleAssignmentStore, RoleAssignmentStore } from '../platform/authorization/RoleAssignmentStore';
 import { RoleCatalog, StaticRoleCatalog } from '../platform/authorization/RoleCatalog';
 import { isRunningInLambda } from '../platform/Utils';
+import { OfflineConfiguration, OfflineOrganizations } from './offline/OfflineConfiguration';
 import { OfflineApplications, OfflineDirectory, OfflinePeople } from './offline/OfflineServices';
+import { OfflineReports, OfflineStatus } from './offline/OfflineStatus';
 import { PEOPLE } from './offline/SampleData';
-import { ApplicationService, DirectoryService, PeopleService } from './ServiceTypes';
+import {
+  ApplicationService, ConfigurationService, DirectoryService, NotificationService, OrganizationService, PeopleService,
+  ReportService, StatusService
+} from './ServiceTypes';
 
 /** The landscape's name when none is set: a local run */
 export const LOCAL_LANDSCAPE = 'local';
@@ -23,9 +28,13 @@ export class ServiceProvider {
   private static roleAssignmentStore?: RoleAssignmentStore;
   private static auditStore?: AuditStore;
   private static dynamoDbClient?: DynamoDBClient;
-  private static applications?: ApplicationService;
+  private static applications?: OfflineApplications;
   private static directory?: OfflineDirectory;
   private static people?: OfflinePeople;
+  private static configuration?: OfflineConfiguration;
+  private static status?: OfflineStatus;
+  private static reports?: OfflineReports;
+  private static organizations?: OfflineOrganizations;
 
   /** A local run on stand-in services (never true in Lambda) */
   static isOffline(): boolean {
@@ -70,6 +79,10 @@ export class ServiceProvider {
     this.applications = undefined;
     this.directory = undefined;
     this.people = undefined;
+    this.configuration = undefined;
+    this.status = undefined;
+    this.reports = undefined;
+    this.organizations = undefined;
   }
 
   private static client(): DynamoDBClient {
@@ -78,7 +91,45 @@ export class ServiceProvider {
 
   /** The applications, offline only for now: there is no persistent implementation yet */
   static getApplicationService(): ApplicationService {
-    return this.applications ??= new OfflineApplications(this.offlineDirectory(), this.offlinePeople());
+    return this.offlineApplications();
+  }
+
+  private static offlineApplications(): OfflineApplications {
+    return this.applications ??= new OfflineApplications(this.offlineDirectory(), this.offlinePeople(), this.offlineConfiguration());
+  }
+
+  /** People's PI status (the grants) */
+  static getStatusService(): StatusService {
+    return this.offlineStatus();
+  }
+
+  private static offlineStatus(): OfflineStatus {
+    return this.status ??= new OfflineStatus(this.offlineApplications(), this.offlinePeople(), this.offlineDirectory(), this.offlineConfiguration());
+  }
+
+  static getReportService(): ReportService {
+    return this.reports ??= new OfflineReports(this.offlineApplications(), this.offlineStatus(), this.offlineConfiguration());
+  }
+
+  /** Plates, pairings, the approver directory and the rest of what the Office of Research configures */
+  static getConfigurationService(): ConfigurationService {
+    return this.offlineConfiguration();
+  }
+
+  /** The emails sent (offline: recorded, never sent) */
+  static getNotificationService(): NotificationService {
+    return this.offlineConfiguration().notifications;
+  }
+
+  /** The organization tree: stubbed over the sample organizations until Huron's is cached */
+  static getOrganizationService(): OrganizationService {
+    this.requireOffline('The organization tree');
+    return this.organizations ??= new OfflineOrganizations();
+  }
+
+  private static offlineConfiguration(): OfflineConfiguration {
+    this.requireOffline('The configuration');
+    return this.configuration ??= new OfflineConfiguration();
   }
 
   static getPeopleService(): PeopleService {
@@ -91,12 +142,12 @@ export class ServiceProvider {
 
   private static offlineDirectory(): OfflineDirectory {
     this.requireOffline('The approver directory');
-    return this.directory ??= new OfflineDirectory();
+    return this.directory ??= new OfflineDirectory(this.offlineConfiguration());
   }
 
   private static offlinePeople(): OfflinePeople {
     this.requireOffline('Person search');
-    return this.people ??= new OfflinePeople();
+    return this.people ??= new OfflinePeople(this.offlineConfiguration());
   }
 
   /** Sample data must never be served by a deployed app */

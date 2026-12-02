@@ -1,0 +1,48 @@
+<!-- The Office of Research's workspace (WorkspacePage, workspace.js): every application, what waits on the office, emails sent -->
+<div class="tab-pane fade {{#workspaceActive}}show active{{/workspaceActive}}" id="workspace" role="tabpanel" aria-labelledby="workspace-tab">
+    <div class="page">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">OR workspace</h1>
+                <p class="page-description">Every application, what waits on the Office of Research, and the emails the app has sent.</p>
+            </div>
+            <div class="page-actions">
+                <span class="refresh-stamp" data-refresh-stamp="workspace"></span>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-action="refresh-workspace"><i class="fas fa-rotate-right me-1"></i>Refresh</button>
+            </div>
+        </header>
+        <section class="page-section">
+            <h2 class="section-title">Pre-checks to confirm</h2>
+            <p class="section-description">A disputed "not eligible" result, or a future faculty member not in the records: the application can't be submitted until you confirm the applicant may apply.</p>
+            <div class="surface surface-flush" data-workspace-disputes></div>
+        </section>
+        <section class="page-section">
+            <h2 class="section-title">Huron writes waiting</h2>
+            <div class="surface surface-flush" data-workspace-huron></div>
+        </section>
+        <section class="page-section">
+            <h2 class="section-title">All applications</h2>
+            <form class="queue-filters" data-workspace-filters>
+                <input class="form-control form-control-sm" name="q" placeholder="Applicant or application" aria-label="Search">
+                <select class="form-select form-select-sm" name="status" aria-label="Status">
+                    <option value="">Any status</option>
+                    <option value="Draft">Draft</option>
+                    <option value="InReview">In review</option>
+                    <option value="Declined">Declined</option>
+                    <option value="Returned">Returned for revision</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Denied">Denied</option>
+                    <option value="Withdrawn">Withdrawn</option>
+                </select>
+                <select class="form-select form-select-sm" name="unit" aria-label="Unit"><option value="">Any unit</option></select>
+                <select class="form-select form-select-sm" name="category" aria-label="Category"><option value="">Any category</option></select>
+            </form>
+            <div class="surface surface-flush" data-workspace-list></div>
+        </section>
+        <section class="page-section">
+            <h2 class="section-title">Emails sent</h2>
+            <p class="section-description">Local runs send nothing: this lists what would have gone out since the server started.</p>
+            <div class="surface surface-flush" data-workspace-emails></div>
+        </section>
+    </div>
+</div>

@@ -50,7 +50,7 @@ Blue is what you do.
 | Submit, choosing whether to notify the applicant | Application detail |
 | Withdraw an application, and reopen one you withdrew | Application detail |
 | Edit and resubmit an application returned for revision | Application detail |
-| Start a renewal | Person PI status |
+| Look up the PI status of your unit's people, and start a renewal | People |
 
 ```mermaid
 stateDiagram-v2

@@ -107,7 +107,7 @@ class PreparePage {
             <header class="page-header">
                 <div>
                     <h1 class="page-title">${Html.escape(a.applicant.name)} <span class="secondary">${Html.escape(a.id)}</span></h1>
-                    <p class="page-description">${AppText.status(a.status)} · ${Html.escape(view.unit.name)} · prepared by ${Html.escape(view.names[a.preparer] || a.preparer)}</p>
+                    <p class="page-description">${AppText.status(a.status)} · ${Html.escape(view.unit.name)} · prepared by ${Html.escape(view.names[a.preparer] || a.preparer)}${a.renews ? ` · ${Html.tag(`Renews ${a.renews}`)}` : ''}</p>
                 </div>
                 <div class="page-actions"><a class="btn btn-sm btn-outline-secondary" href="#application/${encodeURIComponent(a.id)}">View application</a></div>
             </header>
@@ -124,6 +124,7 @@ class PreparePage {
                     </div>
                 </section>
                 <div data-sections></div>
+                <div data-route-preview></div>
                 ${this.attachmentsHtml(a, can)}
                 <div data-form-message></div>
                 <div class="app-actions prepare-buttons">
@@ -207,6 +208,38 @@ class PreparePage {
                 </div>
             </section>`).join('');
         this.updateDeadlineWarning();
+        this.renderRoutePreview(category, answers.approvalType);
+    }
+
+    /**
+     * Who the application would go to on submission, from the plate the pairings choose and the approver directory
+     * (stubbed: the real lookup walks Huron's organization tree up from the applicant's department)
+     */
+    async renderRoutePreview(category, approvalType) {
+        const holder = this.content.querySelector('[data-route-preview]');
+        const a = this.view.application;
+        if (!holder || a.status !== 'Draft' || a.applicant.buid.startsWith('NEW-')) return;
+        const asked = `${category}|${approvalType}`;
+        this.previewAsked = asked;
+        try {
+            const params = new URLSearchParams({ applicant: a.applicant.buid, category: category || '', approvalType: approvalType || '' });
+            const { route, plate, unit } = await fetchSectionData(`/api/approvers/resolve?${params}`);
+            if (this.previewAsked !== asked) return;
+            holder.innerHTML = `
+                <section class="page-section">
+                    <h2 class="section-title">Who this application goes to</h2>
+                    <div class="surface">
+                        <p class="form-text">On submission, from the ${Html.escape(plate)} plate and the approver directory for ${Html.escape(unit.name)}${unit.school ? `, ${Html.escape(unit.school.name)}` : ''}. Reviewers in a stage act together; stages act in order.</p>
+                        <ol class="app-stages">${route.map((stage, i) => `
+                            <li class="app-stage app-stage-later"><div class="app-stage-label">Stage ${i + 1}</div>
+                            <ul class="app-steps">${stage.steps.map(s => `<li class="app-step"><span class="app-step-role">${Html.escape(s.role)}</span>
+                                <span class="app-step-who">${Html.escape(s.assignee.name)}</span>${s.assignee.kind === 'unassigned' ? Html.badge('Unassigned', 'danger') : ''}</li>`).join('')}</ul></li>`).join('')}
+                        </ol>
+                    </div>
+                </section>`;
+        } catch (error) {
+            holder.innerHTML = `<div class="alert alert-warning app-notice">Who it goes to couldn't be worked out: ${Html.escape(error.message)}</div>`;
+        }
     }
 
     fieldHtml(field, value, category) {
@@ -236,7 +269,10 @@ class PreparePage {
             default:
                 control = `<input class="form-control" type="${field.type === 'number' ? 'number' : field.type}" value="${Html.escape(v)}" ${attrs} ${field.prefilled ? 'readonly' : ''}>`;
         }
-        return `<div class="prepare-field">${label}${control}${help}${field.id === 'deadline' ? '<div data-deadline-warning></div>' : ''}</div>`;
+        // OR staffers may fill a one-time project's end date from HRS instead (stubbed)
+        const hrs = field.id === 'projectEndDate' && App.can('application:administer')
+            ? '<button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-hrs-lookup><i class="fas fa-magnifying-glass me-1"></i>Fill from an HRS proposal or award</button><div data-hrs-result></div>' : '';
+        return `<div class="prepare-field">${label}${control}${help}${hrs}${field.id === 'deadline' ? '<div data-deadline-warning></div>' : ''}</div>`;
     }
 
     updateDeadlineWarning() {
@@ -276,6 +312,13 @@ class PreparePage {
         const pick = event.target.closest('[data-pick]');
         if (pick) return this.start({ applicantBuid: pick.dataset.pick });
         if (event.target.closest('[data-for-myself]')) return this.start({ forMyself: true });
+        if (event.target.closest('[data-hrs-lookup]')) {
+            const title = (this.content.querySelector('[name="projectTitle"]') || {}).value || '';
+            const result = this.content.querySelector('[data-hrs-result]');
+            fetchSectionData(`/api/hrs/awards/search?q=${encodeURIComponent(title)}`)
+                .catch(error => { result.innerHTML = `<div class="form-text text-danger">${Html.escape(error.message)}</div>`; });
+            return;
+        }
         const button = event.target.closest('[data-do]');
         if (!button) return;
         const what = button.dataset.do;

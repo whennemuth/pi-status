@@ -55,6 +55,17 @@ export const describeRequest = (path: string, body: string | null): { target?: s
       if (application) {
         return { target: application[1], ...(application[2] && { detail: application[2] }) };
       }
+      // A person's PI status: the person, and what was done (renew, revoke with its reason, resync)
+      const status = path.match(/^\/api\/status\/([A-Z0-9-]+)(?:\/([a-z]+))?$/);
+      if (status) {
+        const reason = text(fields.reason);
+        return { target: status[1], ...(status[2] && { detail: reason ? `${status[2]}: ${reason}` : status[2] }) };
+      }
+      // A configuration kind, saved as a whole
+      const configuration = path.match(/^\/api\/configuration\/([a-z]+)$/);
+      if (configuration) {
+        return { target: `configuration: ${configuration[1]}`, detail: 'saved' };
+      }
       // One person's assignments: the person, and the roles they were given
       const person = path.match(/^\/api\/access\/assignments\/([^/]+)$/)?.[1];
       if (!person) {

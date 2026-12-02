@@ -71,7 +71,7 @@ Each can be exported as CSV.
 
 | You can | Where |
 |---|---|
-| Look up a person's PI status and its history | Person PI status |
+| Look up a person's PI status and its history | People |
 | See the reports, and export them | Reports |
 
 ## What you can't do, and who can

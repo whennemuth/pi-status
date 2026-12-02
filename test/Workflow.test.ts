@@ -1,23 +1,25 @@
 import { Application } from '../src/domain/Application';
 import { Viewer, WorkflowContext, allowedActions, applyAction, openStageIndex } from '../src/domain/Workflow';
 import { StaticRoleCatalog } from '../src/platform/authorization/RoleCatalog';
+import { OfflineConfiguration } from '../src/services/offline/OfflineConfiguration';
 import { OfflineDirectory } from '../src/services/offline/OfflineServices';
-import { DIRECTORY, sampleApplications } from '../src/services/offline/SampleData';
+import { SAMPLE_DIRECTORY, sampleApplications } from '../src/services/offline/SampleData';
 
-const directory = new OfflineDirectory();
+const directory = new OfflineDirectory(new OfflineConfiguration());
 const catalog = new StaticRoleCatalog();
 const context: WorkflowContext = {
   now: () => new Date('2026-12-01T12:00:00Z'),
   routeFor: a => directory.routeFor(a),
-  durations: { blanketYears: 5, emeritiYears: 1 }
+  durations: { blanketYears: 5, emeritiYears: 1 },
+  lockedRoles: ['Chair or Center Director', 'Dean', 'Final approver']
 };
 
 /** A viewer as the handler builds one: their roles' actions, the units they submit for, whom they're a delegate for */
 const viewer = (buPrincipal: string, roles: string[], impersonating = false): Viewer => ({
   buPrincipal,
   actions: [...new Set(['Preparer', ...roles].flatMap(name => catalog.getRole(name)!.actions()))],
-  submitterFor: Object.entries(DIRECTORY.submitters).filter(([, people]) => people.includes(buPrincipal)).map(([unit]) => unit),
-  delegateFor: DIRECTORY.delegates[buPrincipal] ? [DIRECTORY.delegates[buPrincipal]] : [],
+  submitterFor: SAMPLE_DIRECTORY.entries.filter(e => e.role === 'submitter' && e.buPrincipal === buPrincipal).map(e => e.org),
+  delegateFor: SAMPLE_DIRECTORY.delegations.filter(d => d.delegate === buPrincipal).map(d => d.for),
   impersonating
 });
 
@@ -57,7 +59,7 @@ describe('a draft', () => {
   it('gets its route when submitted: Chair, Dean and OR review together, then the final approver', () => {
     const submitted = act(readyDraft(), 'petunia', 'submit');
     expect(submitted.status).toBe('InReview');
-    expect(submitted.route.map(stage => stage.steps.map(step => step.role))).toEqual([['Chair', 'Dean', 'OR staffer review'], ['Final approver']]);
+    expect(submitted.route.map(stage => stage.steps.map(step => step.role))).toEqual([['Chair or Center Director', 'Dean', 'OR staffer review'], ['Final approver']]);
     expect(openStageIndex(submitted)).toBe(0);
   });
 
@@ -135,5 +137,57 @@ describe('the decision', () => {
     a = act(a, 'yosemite', 'approve', { effectiveDate: '2027-01-01', conditions: ['Named co-investigator', ' '] });
     expect(a.status).toBe('Approved');
     expect(a.decision).toMatchObject({ effectiveDate: '2027-01-01', expirationDate: '2031-12-31', conditions: ['Named co-investigator'] });
+  });
+});
+
+describe('changing a route in progress', () => {
+  const submitted = () => act(readyDraft(), 'petunia', 'submit');
+  /** The route as the editor sends it: each step by id, with its assignee */
+  const asSent = (a: Application) => a.route.map(stage => ({ steps: stage.steps.map(({ id, role, assignee }) => ({ id, role, assignee })) }));
+  const taz = { kind: 'person' as const, buPrincipal: 'taz', name: 'Tasmanian Devil' };
+
+  it('is for OR staffers only, with a reason', () => {
+    const a = submitted();
+    expect(allowedActions(a, VIEWERS.elmer)).toContain('change-route');
+    expect(allowedActions(a, VIEWERS.hector)).not.toContain('change-route');
+    expect(() => act(a, 'elmer', 'change-route', { route: asSent(a) })).toThrow(/reason/);
+  });
+
+  it('can add a stage before the final approver, and reassign a step no one has acted on', () => {
+    const a = submitted();
+    const route = asSent(a);
+    route[0].steps[1].assignee = taz;
+    route.splice(1, 0, { steps: [{ role: 'Provost', assignee: taz } as any] });
+    const changed = act(a, 'elmer', 'change-route', { route, reason: 'Infrastructure grant' });
+    expect(changed.route.map(stage => stage.steps.map(step => step.role))).toEqual([['Chair or Center Director', 'Dean', 'OR staffer review'], ['Provost'], ['Final approver']]);
+    expect(changed.route[0].steps[1].assignee).toMatchObject({ buPrincipal: 'taz' });
+    expect(changed.events[changed.events.length - 1]).toMatchObject({ what: 'changed the route', detail: expect.stringMatching(/1 step added, 1 reassigned/) });
+  });
+
+  it('can\'t remove, reassign or move a step whose reviewer has acted, so a decline can\'t be bypassed', () => {
+    const a = act(submitted(), 'hector', 'decline', { reason: 'No space' });
+    const removed = asSent(a);
+    removed[0].steps.splice(0, 1);
+    expect(() => act(a, 'elmer', 'change-route', { route: removed, reason: 'x' })).toThrow(/has acted/);
+    const reassigned = asSent(a);
+    reassigned[0].steps[0].assignee = taz;
+    expect(() => act(a, 'elmer', 'change-route', { route: reassigned, reason: 'x' })).toThrow(/has acted/);
+  });
+
+  it('keeps the locked roles, and the final approver alone and last', () => {
+    const a = submitted();
+    const noDean = asSent(a);
+    noDean[0].steps.splice(1, 1);
+    expect(() => act(a, 'elmer', 'change-route', { route: noDean, reason: 'x' })).toThrow(/keeps the Dean/);
+    const finalFirst = asSent(a).reverse();
+    expect(() => act(a, 'elmer', 'change-route', { route: finalFirst, reason: 'x' })).toThrow(/final approver/);
+  });
+
+  it('leaves a completed stage as it is', () => {
+    let a = submitted();
+    for (const who of ['hector', 'henery', 'elmer'] as const) a = act(a, who, 'endorse');
+    const route = asSent(a);
+    route[0].steps.push({ role: 'Provost', assignee: taz } as any);
+    expect(() => act(a, 'elmer', 'change-route', { route, reason: 'x' })).toThrow(/complete/);
   });
 });

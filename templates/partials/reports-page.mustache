@@ -1,0 +1,16 @@
+<!-- Reports (ReportsPage, reports.js): PI status by state and by unit, applications pending, time to decision; each table exports as CSV -->
+<div class="tab-pane fade {{#reportsActive}}show active{{/reportsActive}}" id="reports" role="tabpanel" aria-labelledby="reports-tab">
+    <div class="page">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Reports</h1>
+                <p class="page-description">PI status across the university, and how applications are moving.</p>
+            </div>
+            <div class="page-actions">
+                <span class="refresh-stamp" data-refresh-stamp="reports"></span>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-action="refresh-reports"><i class="fas fa-rotate-right me-1"></i>Refresh</button>
+            </div>
+        </header>
+        <div data-reports-content></div>
+    </div>
+</div>

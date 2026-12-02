@@ -40,6 +40,23 @@ describe('the request gate', () => {
     expect(refusal?.status).toBe(403);
   });
 
+  it('opens PI status lookups to anyone signed in (the service decides per person), and revoking only to the Office of Research', async () => {
+    const lookup = await gate.check({ method: 'GET', path: '/api/status/U12345678', publicMode: false, claims: claimsOf('someone') });
+    expect(lookup.refusal).toBeUndefined();
+    const revoke = await gate.check({ method: 'POST', path: '/api/status/U12345678/revoke', publicMode: false, claims: claimsOf('submitter') });
+    expect(revoke.refusal?.body).toMatchObject({ action: 'application:administer' });
+  });
+
+  it('keeps the configuration, the reports and the workspace to the roles that use them', async () => {
+    const refused = async (method: string, path: string) =>
+      (await gate.check({ method, path, publicMode: false, claims: claimsOf('submitter') })).refusal?.body;
+    expect(await refused('PUT', '/api/configuration/plates')).toMatchObject({ action: 'configuration:edit' });
+    expect(await refused('GET', '/api/reports')).toMatchObject({ action: 'reports:read' });
+    expect(await refused('GET', '/api/workspace')).toMatchObject({ action: 'application:administer' });
+    // A method the route doesn't serve is answered 405, asking for no role
+    expect(await refused('GET', '/api/configuration/plates')).toMatchObject({ error: 'Method not allowed' });
+  });
+
   it('maps every route to an action the catalog grants to someone', () => {
     const catalog = new StaticRoleCatalog();
     const granted = new Set(catalog.listRoles().flatMap(role => role.actions()));

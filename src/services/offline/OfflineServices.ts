@@ -1,17 +1,26 @@
 /**
- * The offline services: the application, people and directory services over the sample data, in memory. A local run
- * starts with the sample applications; changes last until the server restarts.
+ * The offline services: the application, people, directory and grant services over the sample data, in memory. A
+ * local run starts with the sample applications and PI status; changes last until the server restarts.
  */
-import { Application, CATEGORY_LABELS, Person, Precheck, Stage } from '../../domain/Application';
+import { Application, Assignee, CATEGORY_LABELS, Person, Precheck, RouteStep, Stage } from '../../domain/Application';
+import { choosePlate, classify, fillPlate, lockedLabels } from '../../domain/Configuration';
 import { CURRENT_FORM, FORMS, blanketAllowed, missingFields } from '../../domain/FormDefinition';
+import { Grant } from '../../domain/Grant';
 import { ActionInput, ApplicationAction, Viewer, WorkflowContext, WorkflowError, allowedActions, applyAction, fills, openStageIndex } from '../../domain/Workflow';
 import {
   ApplicationChanges, ApplicationService, ApplicationSummary, ApplicationView, DirectoryService, NewApplication,
   PeopleService, PersonMatch, ServiceError, Unit
 } from '../ServiceTypes';
-import { DIRECTORY, PEOPLE, UNITS, personByPrincipal, sampleApplications, sampleDecided } from './SampleData';
+import { OfflineConfiguration, OfflineNotifications, sampleNames } from './OfflineConfiguration';
+import { ORGANIZATIONS, PEOPLE, UNITS, grantFrom, personByPrincipal, sampleApplications, sampleDecided, sampleGrants } from './SampleData';
 
 export class OfflineDirectory implements DirectoryService {
+  constructor(private readonly configuration: OfflineConfiguration) {}
+
+  private get directory() {
+    return this.configuration.current().directory;
+  }
+
   async units(): Promise<Unit[]> {
     return UNITS;
   }
@@ -21,50 +30,47 @@ export class OfflineDirectory implements DirectoryService {
   }
 
   async submitterUnits(buPrincipal: string): Promise<string[]> {
-    return Object.entries(DIRECTORY.submitters).filter(([, people]) => people.includes(buPrincipal)).map(([unit]) => unit);
+    return this.directory.entries.filter(e => e.role === 'submitter' && e.buPrincipal === buPrincipal).map(e => e.org);
   }
 
   async delegateFor(buPrincipal: string): Promise<string[]> {
-    const principal = DIRECTORY.delegates[buPrincipal];
-    return principal ? [principal] : [];
+    return this.directory.delegations.filter(d => d.delegate === buPrincipal).map(d => d.for);
   }
 
-  /** The default plate: Chair, Dean and OR staffer review together, then the final approver */
+  submittersOf(unit: string): string[] {
+    return this.directory.entries.filter(e => e.role === 'submitter' && e.org === unit).map(e => e.buPrincipal);
+  }
+
+  /** The plate the pairings choose for the application, filled from the directory walking up from its unit */
   routeFor(application: Application): Stage[] {
-    const unit = UNITS.find(u => u.code === application.unit)!;
-    const person = (role: string, buPrincipal: string) =>
-      ({ id: `${role}`, role, kind: 'review' as const, assignee: { kind: 'person' as const, buPrincipal, name: personByPrincipal(buPrincipal)?.name ?? buPrincipal } });
-    return [
-      {
-        steps: [
-          { ...person('Chair', DIRECTORY.chairs[unit.code]), id: 'S1' },
-          { ...person('Dean', DIRECTORY.deans[unit.school!.code]), id: 'S2' },
-          { id: 'S3', role: 'OR staffer review', kind: 'or-review', assignee: { kind: 'role', role: 'ORStaffer', name: 'Office of Research' } }
-        ]
-      },
-      { steps: [{ id: 'S4', role: 'Final approver', kind: 'decision', assignee: { kind: 'role', role: 'FinalApprover', name: 'Vice President and Associate Provost for Research' } }] }
-    ];
+    const config = this.configuration.current();
+    const unit = UNITS.find(u => u.code === application.unit);
+    const plate = choosePlate(config, { category: application.category, approvalType: application.approvalType, unitType: unit?.type, campus: unit?.campus });
+    const names = sampleNames();
+    return fillPlate(plate, config, application.unit, ORGANIZATIONS, buPrincipal => names[buPrincipal] ?? buPrincipal);
   }
 
   async names(): Promise<Record<string, string>> {
-    return Object.fromEntries(PEOPLE.filter(p => p.buPrincipal).map(p => [p.buPrincipal!, p.name]));
+    return sampleNames();
   }
 }
 
 export class OfflinePeople implements PeopleService {
+  constructor(private readonly configuration: OfflineConfiguration) {}
+
   async search(query: string): Promise<PersonMatch[]> {
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
     return PEOPLE
       .filter(p => p.name.toLowerCase().includes(q) || p.buid.toLowerCase().includes(q) || p.buPrincipal?.includes(q))
       .slice(0, 10)
-      .map(({ roles, precheck, about, ...person }) => ({ ...person, unitName: UNITS.find(u => u.code === person.unit)?.name }));
+      .map(({ roles, percentTime, about, ...person }) => ({ ...person, unitName: ORGANIZATIONS.find(o => o.code === person.unit)?.name }));
   }
 
   async get(buid: string): Promise<Person | undefined> {
     const found = PEOPLE.find(p => p.buid === buid);
     if (!found) return undefined;
-    const { roles, precheck, about, ...person } = found;
+    const { roles, percentTime, about, ...person } = found;
     return person;
   }
 
@@ -73,27 +79,86 @@ export class OfflinePeople implements PeopleService {
     return found ? this.get(found.buid) : undefined;
   }
 
+  /** The eligibility rules in force, applied to the person's position */
   async precheck(buid: string): Promise<Precheck> {
     const found = PEOPLE.find(p => p.buid === buid);
-    return found?.precheck ?? { class: 'automatic', basis: `${found?.title ?? 'Their appointment'}: no approval is needed` };
+    return classify(this.configuration.current().eligibility, found?.title, found?.percentTime);
   }
 }
 
+/** Every grant (PI status), in memory */
+export class OfflineGrants {
+  private readonly grants: Grant[];
+
+  constructor(decided: Application[]) {
+    this.grants = sampleGrants(decided);
+  }
+
+  all(): Grant[] {
+    return this.grants;
+  }
+
+  forPerson(buid: string): Grant[] {
+    return this.grants.filter(g => g.buid === buid);
+  }
+
+  get(id: string): Grant | undefined {
+    return this.grants.find(g => g.id === id);
+  }
+
+  add(grant: Grant): void {
+    if (grant.renews) {
+      const renewed = this.get(grant.renews);
+      if (renewed && renewed.state === 'Active') {
+        renewed.state = 'Renewed';
+        renewed.renewedBy = grant.id;
+      }
+    }
+    this.grants.push(grant);
+  }
+}
+
+/** Who an email to a step's assignee goes to */
+const recipient = (assignee: Assignee): string | undefined => {
+  switch (assignee.kind) {
+    case 'person': return assignee.name;
+    case 'role': return assignee.role === 'ORStaffer' ? 'OR staffers' : 'The final approver';
+    default: return undefined;
+  }
+};
+
+const pending = (steps: RouteStep[]) => steps.filter(s => !s.action && !s.skipped);
+
 export class OfflineApplications implements ApplicationService {
   private readonly applications = new Map<string, Application>();
-  private nextId = 106;
+  readonly grants: OfflineGrants;
+  private nextId = 107;
 
-  constructor(private readonly directory: OfflineDirectory, private readonly people: OfflinePeople, private readonly now: () => Date = () => new Date()) {
+  constructor(
+    private readonly directory: OfflineDirectory,
+    private readonly people: OfflinePeople,
+    private readonly configuration: OfflineConfiguration,
+    private readonly notifications: OfflineNotifications = configuration.notifications,
+    private readonly now: () => Date = () => new Date()
+  ) {
     const routeFor = (a: Application) => directory.routeFor(a);
-    [...sampleDecided(routeFor), ...sampleApplications(routeFor)].forEach(a => this.applications.set(a.id, a));
+    const decided = sampleDecided(routeFor);
+    [...decided, ...sampleApplications(routeFor)].forEach(a => this.applications.set(a.id, a));
+    this.grants = new OfflineGrants(decided);
   }
 
   private context(): WorkflowContext {
-    return { now: this.now, routeFor: a => this.directory.routeFor(a), durations: { blanketYears: 5, emeritiYears: 1 } };
+    const config = this.configuration.current();
+    return {
+      now: this.now,
+      routeFor: a => this.directory.routeFor(a),
+      durations: { blanketYears: config.durations.blanketYears, emeritiYears: config.durations.emeritiYears },
+      lockedRoles: lockedLabels(config)
+    };
   }
 
   /** Who may see an application: its preparer, its unit's submitters, anyone on its route, the Office of Research, the final approver */
-  private relation(application: Application, viewer: Viewer): string[] {
+  relation(application: Application, viewer: Viewer): string[] {
     const relation: string[] = [];
     if (application.preparer === viewer.buPrincipal) relation.push('preparer');
     if (viewer.actions.includes('application:submit') && viewer.submitterFor.includes(application.unit)) relation.push('submitter');
@@ -107,6 +172,11 @@ export class OfflineApplications implements ApplicationService {
     return relation;
   }
 
+  /** Every application, for the status and report services */
+  all(): Application[] {
+    return [...this.applications.values()];
+  }
+
   private find(id: string, viewer: Viewer): Application {
     const application = this.applications.get(id);
     if (!application || !this.relation(application, viewer).length) {
@@ -117,7 +187,9 @@ export class OfflineApplications implements ApplicationService {
 
   private waitingOn(application: Application): string {
     switch (application.status) {
-      case 'Draft': return application.sentToSubmitters ? 'the unit\'s submitters' : 'its preparer';
+      case 'Draft':
+        if (application.precheck.dispute && !application.precheck.dispute.confirmedBy) return 'an OR staffer, to confirm the pre-check';
+        return application.sentToSubmitters ? 'the unit\'s submitters' : 'its preparer';
       case 'Returned': return 'the submitters (returned for revision)';
       case 'Declined': {
         const decline = application.route.flatMap(s => s.steps).find(s => s.action === 'declined');
@@ -125,8 +197,7 @@ export class OfflineApplications implements ApplicationService {
       }
       case 'InReview': {
         const open = application.route[openStageIndex(application)];
-        const pending = open?.steps.filter(s => !s.action && !s.skipped) ?? [];
-        return pending.map(s => s.assignee.kind === 'person' ? `${s.role} (${s.assignee.name})` : s.role).join(', ') || 'no one';
+        return pending(open?.steps ?? []).map(s => s.assignee.kind === 'person' ? `${s.role} (${s.assignee.name})` : s.role).join(', ') || 'no one';
       }
       default: return 'no one: decided';
     }
@@ -135,6 +206,7 @@ export class OfflineApplications implements ApplicationService {
   private summary(application: Application, viewer: Viewer): ApplicationSummary {
     const allowed = allowedActions(application, viewer);
     const actionable: ApplicationAction[] = ['submit', 'endorse', 'decline', 'approve', 'confirm-dispute'];
+    const { precheck } = application;
     return {
       id: application.id,
       status: application.status,
@@ -146,6 +218,7 @@ export class OfflineApplications implements ApplicationService {
       waitingOnViewer: allowed.some(a => actionable.includes(a)) || (application.status === 'Returned' && allowed.includes('submit')),
       relation: this.relation(application, viewer),
       deadlineWarning: application.deadlineWarning,
+      ...(application.status === 'Draft' && !!precheck.dispute && !precheck.dispute.confirmedBy && { disputePending: true }),
       createdAt: application.createdAt,
       submittedAt: application.submittedAt,
       updatedAt: application.events[application.events.length - 1]?.at ?? application.createdAt
@@ -202,6 +275,13 @@ export class OfflineApplications implements ApplicationService {
     } else {
       throw new ServiceError('Choose the applicant', 'INVALID');
     }
+    if (!UNITS.some(u => u.code === unitCode)) {
+      throw new ServiceError(`${applicant.name} isn't in a department or center that submits applications`, 'INVALID');
+    }
+    return this.view(this.newDraft(applicant, precheck, unitCode, viewer), viewer);
+  }
+
+  private newDraft(applicant: Person, precheck: Precheck, unitCode: string, viewer: Viewer, extra: Partial<Application> = {}, detail?: string): Application {
     const unit = UNITS.find(u => u.code === unitCode)!;
     const now = this.now().toISOString();
     const application: Application = {
@@ -223,11 +303,31 @@ export class OfflineApplications implements ApplicationService {
       route: [],
       requirements: [],
       attachments: [],
-      events: [{ at: now, actor: viewer.buPrincipal, what: 'started the draft', detail: `pre-check: ${precheck.basis}` }],
-      createdAt: now
+      events: [{ at: now, actor: viewer.buPrincipal, what: 'started the draft', detail: detail ?? `pre-check: ${precheck.basis}` }],
+      createdAt: now,
+      ...extra
     };
     this.applications.set(application.id, application);
-    return this.view(application, viewer);
+    return application;
+  }
+
+  /**
+   * A renewal: a new draft for the grant's holder, filled in from the application that granted it (the documents are
+   * attached again, since the letter must be current). The earlier application and grant stay as they are.
+   */
+  async renewal(grant: Grant, viewer: Viewer): Promise<ApplicationView> {
+    const last = this.applications.get(grant.applicationId);
+    const applicant = await this.people.get(grant.buid) ?? last?.applicant;
+    if (!applicant) throw new ServiceError('The person was not found', 'NOT_FOUND');
+    const precheck = await this.people.precheck(applicant.buid);
+    const draft = this.newDraft(applicant, precheck, last?.unit ?? applicant.unit!, viewer, {}, `renewing ${grant.applicationId}`);
+    draft.renews = grant.id;
+    draft.category = last?.category ?? precheck.category;
+    // The answers carry over, except the applicant's current details and a one-time project's dates
+    const { projectEndDate, deadline, ...carried } = last?.answers ?? {};
+    draft.answers = { ...carried, ...draft.answers, approvalType: last?.approvalType ?? draft.answers.approvalType ?? '' };
+    draft.approvalType = (draft.answers.approvalType || undefined) as Application['approvalType'];
+    return this.view(draft, viewer);
   }
 
   async update(id: string, changes: ApplicationChanges, viewer: Viewer): Promise<ApplicationView> {
@@ -291,12 +391,71 @@ export class OfflineApplications implements ApplicationService {
     try {
       const changed = applyAction(application, action, viewer, input, this.context());
       this.applications.set(id, changed);
+      if (action === 'approve') {
+        const inHuron = changed.applicant.inHuron;
+        this.grants.add(grantFrom(changed, inHuron, changed.decision!.at));
+      }
+      this.notify(application, changed, action, viewer, input);
       return this.view(changed, viewer);
     } catch (error) {
       if (error instanceof WorkflowError) {
         throw new ServiceError(error.message, error.code === 'NOT_ALLOWED' ? 'FORBIDDEN' : 'INVALID');
       }
       throw error;
+    }
+  }
+
+  /** The emails an action sends (offline: recorded for the Office of Research workspace) */
+  private notify(before: Application, after: Application, action: ApplicationAction, viewer: Viewer, input: ActionInput): void {
+    const names = sampleNames();
+    const name = (buPrincipal?: string) => buPrincipal ? names[buPrincipal] ?? buPrincipal : '';
+    const values = { id: after.id, applicant: after.applicant.name, link: `#application/${after.id}` };
+    const send = (template: string, to: (string | undefined)[], more: Record<string, string> = {}) =>
+      this.notifications.send(template, to.filter((t): t is string => !!t), { ...values, ...more }, after.id);
+    const openSteps = (a: Application) => a.route[openStageIndex(a)]?.steps ?? [];
+    const awaiting = (steps: RouteStep[]) => steps.forEach(step => send('awaiting', [recipient(step.assignee)], { role: step.role }));
+    const submitters = this.directory.submittersOf(after.unit).map(name);
+
+    switch (action) {
+      case 'submit':
+        if (before.status === 'Returned') {
+          const acted = after.route.flatMap(s => s.steps).filter(s => s.actedBy).map(s => s.assignee.kind === 'person' ? s.assignee.name : name(s.actedBy));
+          send('resubmitted', [...acted, ...pending(openSteps(after)).map(s => recipient(s.assignee))]);
+        } else {
+          if (after.notifyApplicant) send('submitted', [after.applicant.email]);
+          awaiting(pending(openSteps(after)));
+        }
+        break;
+      case 'endorse':
+        if (openStageIndex(after) > openStageIndex(before)) awaiting(pending(openSteps(after)));
+        break;
+      case 'return':
+        send('returned', [name(after.preparer), ...submitters], { reason: after.returnNote ?? '' });
+        break;
+      case 'mark-requirement':
+      case 'waive-requirement': {
+        const requirement = after.requirements.find(r => r.id === input.requirementId);
+        if (requirement && requirement.addedBy !== viewer.buPrincipal) {
+          send('requirement-changed', [name(requirement.addedBy)], { requirement: requirement.text, status: requirement.status });
+        }
+        break;
+      }
+      case 'approve':
+      case 'deny':
+        send('decision', [after.applicant.email, name(after.submitter)], {
+          status: after.status === 'Approved' ? 'approved' : 'denied',
+          reason: after.decision?.reason ? ` Reason: ${after.decision.reason}` : ''
+        });
+        break;
+      case 'change-route': {
+        // Those the change puts in the open stage, new or reassigned, are told it's waiting on them
+        const was = new Map(before.route.flatMap(s => s.steps).map(s => [s.id, s]));
+        awaiting(pending(openSteps(after)).filter(s => {
+          const old = was.get(s.id);
+          return !old || JSON.stringify(old.assignee) !== JSON.stringify(s.assignee) || openStageIndex(before) !== openStageIndex(after);
+        }));
+        break;
+      }
     }
   }
 }

@@ -75,7 +75,7 @@ signatures. If you disagree with a decline, ask the reviewer to reconsider, or r
 | Waive a requirement, with a reason, or mark one met | Application detail |
 | Return an application for revision | Application detail |
 | Reopen a denied application, with a reason | Application detail |
-| See people's PI status and the reports | Person PI status, Reports |
+| See people's PI status and the reports | People, Reports |
 
 ## What you can't do, and who can
 

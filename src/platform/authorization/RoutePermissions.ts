@@ -48,7 +48,21 @@ export class RoutePermissions {
     '/api/applications': { GET: read('application:prepare'), POST: change('application:prepare') },
     '/api/form-definition': { GET: read('application:prepare') },
     '/api/people/search': { GET: read('application:prepare') },
-    '/api/precheck': { GET: read('application:prepare') }
+    '/api/precheck': { GET: read('application:prepare') },
+    // Who an application would go to (stub over the sample directory)
+    '/api/approvers/resolve': { GET: read('application:prepare') },
+
+    // PI status: which people each viewer may look up is decided per person (status viewers, the final approver and
+    // the Office of Research anyone; a submitter, the people of their units)
+    '/api/status/search': { GET: read('application:prepare') },
+    // The Office of Research's workspace, the reports and the configuration
+    '/api/workspace': { GET: read('application:administer') },
+    '/api/reports': { GET: read('reports:read') },
+    '/api/configuration': { GET: read('configuration:edit') },
+    // Stubs: the organization tree, the HRS proposal and award lookup, invitations
+    '/api/orgs/search': { GET: read('configuration:edit') },
+    '/api/hrs/awards/search': { GET: read('application:administer') },
+    '/api/invitations': { POST: change('application:administer') }
   };
 
   /**
@@ -65,7 +79,13 @@ export class RoutePermissions {
       methods: { POST: change('application:review') }
     },
     { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(approve|deny)$/, methods: { POST: change('application:decide') } },
-    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(confirm-dispute|change-route)$/, methods: { POST: change('application:administer') } }
+    { pattern: /^\/api\/applications\/[A-Z0-9-]+\/actions\/(confirm-dispute|change-route)$/, methods: { POST: change('application:administer') } },
+    // One person's PI status; a renewal is the department's (its submitters, or the Office of Research)
+    { pattern: /^\/api\/status\/[A-Z0-9-]+$/, methods: { GET: read('application:prepare') } },
+    { pattern: /^\/api\/status\/[A-Z0-9-]+\/renew$/, methods: { POST: change('application:prepare') } },
+    { pattern: /^\/api\/status\/[A-Z0-9-]+\/(revoke|resync)$/, methods: { POST: change('application:administer') } },
+    { pattern: /^\/api\/configuration\/[a-z]+$/, methods: { PUT: change('configuration:edit') } },
+    { pattern: /^\/api\/orgs\/[A-Z0-9-]+\/ancestors$/, methods: { GET: read('configuration:edit') } }
   ];
 
   /** `/api/*` paths under a prefix, by method */

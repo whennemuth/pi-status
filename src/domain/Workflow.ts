@@ -41,6 +41,8 @@ export type ActionInput = {
   effectiveDate?: string;
   conditions?: string[];
   notifyApplicant?: boolean;
+  /** A route change: the whole new route, steps already on it named by id (the final approver's stage included) */
+  route?: { steps: { id?: string; role: string; assignee: Assignee }[] }[];
 };
 
 /** What applying an action needs from outside the rules */
@@ -50,6 +52,8 @@ export type WorkflowContext = {
   routeFor: (application: Application) => Stage[];
   /** The default durations, in years */
   durations: { blanketYears: number; emeritiYears: number };
+  /** The roles every route keeps (their labels): a route change can't remove them */
+  lockedRoles: string[];
 };
 
 export class WorkflowError extends Error {
@@ -71,6 +75,9 @@ const isApplicant = (viewer: Viewer, application: Application) =>
 export const fills = (viewer: Viewer, assignee: Assignee): boolean => {
   if (assignee.kind === 'person') {
     return assignee.buPrincipal === viewer.buPrincipal || viewer.delegateFor.includes(assignee.buPrincipal);
+  }
+  if (assignee.kind === 'unassigned') {
+    return false;
   }
   return assignee.role === 'ORStaffer' ? isOR(viewer) : isFinalApprover(viewer);
 };
@@ -141,13 +148,14 @@ export const allowedActions = (application: Application, viewer: Viewer): Applic
       allowed.add('mark-requirement');
     }
     if (isOR(viewer) || isFinalApprover(viewer)) allowed.add('waive-requirement');
-    if (isOR(viewer)) allowed.add('change-route');
     if (submitter) allowed.add('withdraw');
     if (isFinalApprover(viewer) && status === 'InReview' && finalStageOpen(application) && requirementsSettled(application)) {
       allowed.add('approve');
     }
   }
   if (isFinalApprover(viewer) && (IN_REVIEW.includes(status) || status === 'Returned')) allowed.add('deny');
+  // A route in progress (paused while returned): its steps not yet acted on
+  if (isOR(viewer) && (IN_REVIEW.includes(status) || status === 'Returned') && application.route.length) allowed.add('change-route');
   if (status === 'Returned' && submitter) allowed.add('withdraw');
   if (status === 'Denied' && isFinalApprover(viewer)) allowed.add('reopen');
   if (status === 'Withdrawn' && submitter) allowed.add('reopen');
@@ -177,6 +185,101 @@ const addYears = (isoDate: string, years: number): string => {
 /** In review, or Declined while any decline stands */
 const reviewStatus = (application: Application): ApplicationStatus =>
   application.route.some(stage => stage.steps.some(step => step.action === 'declined')) ? 'Declined' : 'InReview';
+
+const sameAssignee = (a: Assignee, b: Assignee) =>
+  a.kind === b.kind && (a.kind === 'person' ? a.buPrincipal === (b as typeof a).buPrincipal : a.kind === 'role' ? a.role === (b as typeof a).role : true);
+
+const checkedAssignee = (assignee: Assignee | undefined, where: string): Assignee => {
+  if (assignee?.kind === 'person' && assignee.buPrincipal?.trim() && assignee.name?.trim()) {
+    return { kind: 'person', buPrincipal: assignee.buPrincipal.trim(), name: assignee.name.trim() };
+  }
+  if (assignee?.kind === 'role' && (assignee.role === 'ORStaffer' || assignee.role === 'FinalApprover')) {
+    return { kind: 'role', role: assignee.role, name: assignee.role === 'ORStaffer' ? 'Office of Research' : 'Vice President and Associate Provost for Research' };
+  }
+  throw new WorkflowError(`${where}: choose who fills it`, 'INVALID');
+};
+
+/**
+ * A route change, checked: only the steps whose reviewers haven't acted can be removed, reassigned or moved, so a
+ * decline can't be bypassed by changing the route; completed stages stay as they are; the roles every route keeps stay
+ * on it; the final approver stays alone in the last stage.
+ */
+export const changedRoute = (
+  application: Application, proposed: ActionInput['route'], lockedRoles: string[]
+): { route: Stage[]; summary: string } => {
+  if (!Array.isArray(proposed)) throw new WorkflowError('The new route is required', 'INVALID');
+  const old = application.route;
+  const open = openStageIndex(application);
+  const oldSteps = new Map(old.flatMap((stage, index) => stage.steps.map(step => [step.id, { step, index }] as const)));
+  const acted = (step: RouteStep) => !!step.action || !!step.skipped;
+  let next = Math.max(0, ...[...oldSteps.keys()].map(id => Number(id.replace(/\D/g, '')) || 0));
+  const counts = { added: 0, removed: 0, reassigned: 0, moved: 0 };
+  const seen = new Set<string>();
+
+  const route: Stage[] = proposed
+    .map(stage => ({
+      steps: (Array.isArray(stage?.steps) ? stage.steps : []).map((proposedStep): RouteStep => {
+        const existing = proposedStep.id ? oldSteps.get(proposedStep.id) : undefined;
+        if (proposedStep.id && !existing) throw new WorkflowError(`No step ${proposedStep.id} on this route`, 'INVALID');
+        if (existing) {
+          if (seen.has(existing.step.id)) throw new WorkflowError(`The ${existing.step.role} step appears twice`, 'INVALID');
+          seen.add(existing.step.id);
+          if (acted(existing.step)) {
+            if (!sameAssignee(existing.step.assignee, proposedStep.assignee)) {
+              throw new WorkflowError(`The ${existing.step.role} has acted: that step can't be reassigned`, 'INVALID');
+            }
+            return existing.step;
+          }
+          const keepUnassigned = existing.step.assignee.kind === 'unassigned' && proposedStep.assignee?.kind === 'unassigned';
+          const assignee = keepUnassigned ? existing.step.assignee : checkedAssignee(proposedStep.assignee, `The ${existing.step.role} step`);
+          if (!sameAssignee(existing.step.assignee, assignee)) counts.reassigned++;
+          return { ...existing.step, assignee };
+        }
+        const role = requireText(proposedStep.role, 'A new step\'s role');
+        const assignee = checkedAssignee(proposedStep.assignee, `The new ${role} step`);
+        counts.added++;
+        return { id: `S${++next}`, role, kind: assignee.kind === 'role' && assignee.role === 'ORStaffer' ? 'or-review' : 'review', assignee };
+      })
+    }))
+    .filter(stage => stage.steps.length > 0);
+
+  const indexOf = (id: string) => route.findIndex(stage => stage.steps.some(step => step.id === id));
+  for (const [id, { step, index }] of oldSteps) {
+    const now = indexOf(id);
+    if (now < 0) {
+      if (acted(step)) throw new WorkflowError(`The ${step.role} has acted: that step can't be removed`, 'INVALID');
+      counts.removed++;
+    } else if (now !== index) {
+      if (acted(step)) throw new WorkflowError(`The ${step.role} has acted: that step can't be moved`, 'INVALID');
+      counts.moved++;
+    }
+  }
+  for (let i = 0; i < open && i < old.length; i++) {
+    const ids = (stage?: Stage) => (stage?.steps ?? []).map(step => step.id).sort().join(',');
+    if (ids(old[i]) !== ids(route[i])) throw new WorkflowError(`Stage ${i + 1} is complete: it can't change`, 'INVALID');
+  }
+  const finalStep = old[old.length - 1]?.steps.find(step => step.kind === 'decision');
+  const last = route[route.length - 1];
+  if (!finalStep || !last || last.steps.length !== 1 || last.steps[0].id !== finalStep.id
+      || route.slice(0, -1).some(stage => stage.steps.some(step => step.kind === 'decision'))) {
+    throw new WorkflowError('The final approver stays alone in the last stage', 'INVALID');
+  }
+  for (const role of lockedRoles) {
+    const had = old.some(stage => stage.steps.some(step => step.role === role));
+    if (had && !route.some(stage => stage.steps.some(step => step.role === role))) {
+      throw new WorkflowError(`Every route keeps the ${role}`, 'INVALID');
+    }
+  }
+  const stagesAdded = Math.max(0, route.length - old.length);
+  const summary = [
+    counts.added && `${counts.added} step${counts.added > 1 ? 's' : ''} added`,
+    counts.removed && `${counts.removed} removed`,
+    counts.reassigned && `${counts.reassigned} reassigned`,
+    counts.moved && `${counts.moved} moved`,
+    stagesAdded && `${stagesAdded} stage${stagesAdded > 1 ? 's' : ''} added`
+  ].filter(Boolean).join(', ') || 'no change to the steps';
+  return { route, summary };
+};
 
 /**
  * Apply an action, returning the changed application (the given one is not modified). Refuses an action the viewer
@@ -321,8 +424,14 @@ export const applyAction = (
       application.precheck.dispute!.confirmedAt = now;
       record('confirmed the applicant may apply', application.precheck.dispute!.explanation);
       break;
-    case 'change-route':
-      throw new WorkflowError('Changing a route is not built yet.', 'INVALID');
+    case 'change-route': {
+      const reason = requireText(input.reason, 'A reason for the change');
+      const { route, summary } = changedRoute(application, input.route, context.lockedRoles);
+      application.route = route;
+      application.status = application.status === 'Returned' ? 'Returned' : reviewStatus(application);
+      record('changed the route', `${reason} (${summary})`);
+      break;
+    }
     case 'edit':
     case 'delete':
     case 'attach-letter':

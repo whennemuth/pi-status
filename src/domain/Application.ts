@@ -49,10 +49,14 @@ export type Person = {
   inHuron: boolean;
 };
 
-/** Who fills a step: one person, or anyone holding a role (the Office of Research, the final approver) */
+/**
+ * Who fills a step: one person, anyone holding a role (the Office of Research, the final approver), or no one yet (the
+ * directory had no one for the role; an OR staffer assigns someone by changing the route)
+ */
 export type Assignee =
   | { kind: 'person'; buPrincipal: string; name: string }
-  | { kind: 'role'; role: 'ORStaffer' | 'FinalApprover'; name: string };
+  | { kind: 'role'; role: 'ORStaffer' | 'FinalApprover'; name: string }
+  | { kind: 'unassigned'; name: string };
 
 export type StepKind = 'review' | 'or-review' | 'decision';
 
@@ -140,6 +144,8 @@ export type Application = {
   /** The note left when it was returned for revision */
   returnNote?: string;
   decision?: Decision;
+  /** A renewal: the grant (PI status) it renews */
+  renews?: string;
   createdAt: string;
   submittedAt?: string;
 };

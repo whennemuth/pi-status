@@ -147,11 +147,11 @@ sequenceDiagram
 | You can | Where |
 |---|---|
 | Configure plates, pairings, the approver directory, durations, eligibility rules, the conditions list and email templates | Configuration |
-| See every application, and the disputes and confirmations waiting on you | OR workspace |
+| See every application, the disputes and confirmations waiting on you, and PI status not yet in Huron | OR workspace |
 | Review applications at the OR staffer review step, and add, mark and waive requirements | Application detail |
 | Change a route in progress, and return applications for revision | Application detail |
-| Revoke PI status, and resync it to Huron | Person PI status |
-| Prepare drafts, see people's PI status and the reports | Prepare, Person PI status, Reports |
+| Revoke PI status, and resync it to Huron | People |
+| Prepare drafts, see people's PI status and the reports | Prepare, People, Reports |
 
 ## What you can't do, and who can
 
