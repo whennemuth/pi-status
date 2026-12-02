@@ -3,6 +3,38 @@
 An adjunct to the research-administration platform (HRS/Huron) for applying for, reviewing and tracking Principal
 Investigator status. This file covers working on the code.
 
+## How it works
+
+At Boston University, some people can serve as Principal Investigator (PI) on sponsored projects only once PI status
+is approved for them. In this app, the applicant's department prepares and submits the application, officials review
+it in stages, and the Vice President and Associate Provost for Research decides. Approved PI status is tracked until it
+expires or is renewed, and is written to the person's record in Huron.
+
+```mermaid
+flowchart TD
+  prep["The applicant's department<br/>prepares and submits<br/>the application"] --> review["Reviewers endorse it,<br/>stage by stage<br/>(chair, dean, ...)"]
+  review --> decide{"The final approver<br/>decides"}
+  decide -->|"Approved"| active["PI status granted:<br/>active until it expires<br/>or is renewed"]
+  decide -->|"Denied"| denied["Denied, with a reason"]
+  review -.->|"Returned for revision"| prep
+  active --> huron[("The person's<br/>record in Huron")]
+  active -.->|"Reminders before expiry;<br/>renewal is a new application"| prep
+  decide -.->|"Decision email"| applicant["The applicant"]
+  classDef dept fill:#dff3f1,stroke:#1b7c74,color:#1f2328
+  classDef signer fill:#ece6f6,stroke:#6f42c1,color:#1f2328
+  classDef good fill:#e3f4e6,stroke:#1a7f37,color:#1f2328
+  classDef stop fill:#fbe4e3,stroke:#c4302b,stroke-dasharray:5 3,color:#1f2328
+  classDef other fill:#f1f2f4,stroke:#8c959f,color:#1f2328
+  class prep dept
+  class review signer
+  class active good
+  class denied stop
+  class huron,applicant other
+```
+
+Each person sees only what their roles allow; the app's "Your role" page explains each role, starting with
+[how PI status works](public/guides/overview.md).
+
 ## Run it locally
 
 ```bash
