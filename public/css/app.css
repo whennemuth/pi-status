@@ -1614,3 +1614,80 @@ button.app-user:focus-visible {
     opacity: 1;
 }
 
+/* ==========================================================================
+   Role guides (the Your role page; GuidesPage, guides.js)
+   ========================================================================== */
+
+.guide-tabs {
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.guide-content {
+    padding: 1.25rem 1.5rem;
+    line-height: 1.6;
+    max-width: 64rem;
+}
+
+.guide-content h2 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin: 1.75rem 0 0.75rem;
+}
+
+.guide-content > h2:first-child {
+    margin-top: 0;
+}
+
+.guide-content p,
+.guide-content ul,
+.guide-content ol {
+    margin-bottom: 0.875rem;
+}
+
+.guide-content li + li {
+    margin-top: 0.25rem;
+}
+
+/* Tables of prose: cells wrap, unlike the data tables' figures */
+.guide-content .guide-table > :not(caption) > * > * {
+    white-space: normal;
+    vertical-align: top;
+}
+
+.guide-content .table-responsive {
+    margin: 0.5rem 0 1.25rem;
+    border: 1px solid var(--hp-border);
+    border-radius: var(--hp-radius);
+}
+
+/* A diagram: its source until Mermaid draws it, then the drawing, centered */
+.guide-content pre.mermaid {
+    margin: 0.75rem 0 1.5rem;
+    padding: 1rem;
+    background-color: var(--hp-surface-muted);
+    border: 1px solid var(--hp-border);
+    border-radius: var(--hp-radius);
+    text-align: center;
+    white-space: pre;
+    overflow-x: auto;
+}
+
+.guide-content pre.mermaid:not([data-processed]) {
+    color: var(--hp-text-muted);
+    font-size: 0.8125rem;
+    text-align: left;
+}
+
+.guide-content pre.mermaid[data-processed] {
+    background-color: var(--hp-surface);
+}
+
+/* Mermaid couldn't be loaded: the source stays, with a note */
+.guide-content pre.mermaid-unavailable::before {
+    content: "Diagram not available: its description is shown instead.";
+    display: block;
+    margin-bottom: 0.5rem;
+    font-family: var(--hp-font-sans);
+    color: var(--hp-warning);
+}

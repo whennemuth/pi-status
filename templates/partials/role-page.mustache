@@ -1,0 +1,31 @@
+<!-- Your role: a guide per role the user holds, then the overview (PLAN.md, Phase 0.5; GuidesPage, guides.js) -->
+<div class="tab-pane fade {{#roleActive}}show active{{/roleActive}}" id="role" role="tabpanel" aria-labelledby="role-tab">
+    <div class="page">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Your role</h1>
+                <p class="page-description">
+                    {{#viewedAsLabel}}What {{viewedAsLabel}}'s roles expect of them and let them do.{{/viewedAsLabel}}
+                    {{^viewedAsLabel}}What each of your roles expects of you and lets you do, and how PI status works.{{/viewedAsLabel}}
+                </p>
+            </div>
+        </header>
+
+        <nav class="nav nav-underline guide-tabs" role="tablist" aria-label="Guides">
+            {{#guides}}
+            <button class="nav-link {{#first}}active{{/first}}" type="button" role="tab" id="guide-{{id}}-tab"
+                    data-bs-toggle="tab" data-bs-target="#guide-{{id}}" data-guide="{{id}}"
+                    aria-controls="guide-{{id}}" aria-selected="{{first}}">{{label}}</button>
+            {{/guides}}
+        </nav>
+
+        <div class="tab-content">
+            {{#guides}}
+            <article class="tab-pane fade {{#first}}show active{{/first}} surface guide-content" id="guide-{{id}}"
+                     role="tabpanel" aria-labelledby="guide-{{id}}-tab" tabindex="0">
+                {{{html}}}
+            </article>
+            {{/guides}}
+        </div>
+    </div>
+</div>

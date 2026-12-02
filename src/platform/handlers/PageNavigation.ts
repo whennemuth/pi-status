@@ -9,7 +9,7 @@
  */
 import { Action } from '../authorization/Actions';
 
-export type PageId = 'home' | 'access' | 'audit';
+export type PageId = 'home' | 'role' | 'access' | 'audit';
 
 /** A page as the sidebar shows it */
 export type PageDefinition = {
@@ -50,6 +50,8 @@ export const DEFAULT_PAGE_GROUPS: PageGroupDefinition[] = [
   {
     pages: [
       { id: 'home', label: 'Home', icon: 'fa-house' },
+      // The role guides (PLAN.md, Phase 0.5): everyone has at least the implicit Preparer role
+      { id: 'role', label: 'Your role', icon: 'fa-circle-info' },
     ]
   },
   {

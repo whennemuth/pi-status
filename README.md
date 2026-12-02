@@ -53,6 +53,34 @@ The UI omits what the user's roles don't allow, and the API refuses it as well (
 - a page script builds a control only when `App.can('application:decide')` (and `App.mayChange` for changes) is true;
 - every `/api` route needs an action in `RoutePermissions`, checked by the gate.
 
+## Role guides
+
+`public/guides/*.md` are the "Your role" page: `overview.md` for everyone and one guide per role (`ROLE_GUIDES` in
+`src/services/Guides.ts`). Diagrams are ```` ```mermaid ```` blocks. The Markdown is converted to HTML at build time
+(and locally on each page load); Mermaid.js draws the diagrams in the browser. When a role's work changes, update its
+guide in the same change.
+
+### Diagram colors
+
+Each color has one meaning in every guide. Color is never the only cue: labels keep their words, and stopped states
+also have a dashed border. Copy the `classDef` lines a diagram needs into it (so the colors also show in VS Code and
+GitHub previews), then assign them with `class <node ids> <name>`.
+
+| Class | Meaning | Definition |
+|---|---|---|
+| `you` | The steps the guide's reader takes | `classDef you fill:#dbe8f6,stroke:#2c5a8c,stroke-width:2px,color:#1f2328` |
+| `other` | Someone else, or a step outside the reader's role | `classDef other fill:#f1f2f4,stroke:#8c959f,color:#1f2328` |
+| `good` | A good outcome or settled state (approved, endorsed, active, met) | `classDef good fill:#e3f4e6,stroke:#1a7f37,color:#1f2328` |
+| `wait` | Waiting or needs attention (in review, returned, approaching expiration, unmet) | `classDef wait fill:#fff3d6,stroke:#9a6700,color:#1f2328` |
+| `stop` | Stopped or ended (denied, declined, not eligible, expired, revoked) | `classDef stop fill:#fbe4e3,stroke:#c4302b,stroke-dasharray:5 3,color:#1f2328` |
+| `dept` | Group: the applicant's department (preparer, submitter) | `classDef dept fill:#dff3f1,stroke:#1b7c74,color:#1f2328` |
+| `signer` | Group: the officials who sign (reviewers, final approver; the locked plate roles) | `classDef signer fill:#ece6f6,stroke:#6f42c1,color:#1f2328` |
+| `office` | Group: the Office of Research, Sponsored Programs, administration | `classDef office fill:#e7ebf0,stroke:#4a5a6d,color:#1f2328` |
+
+Sequence diagrams don't take classes: put the reader's participant in `box rgb(219,232,246) You … end`, and other
+people in `box rgb(241,242,244) Someone else … end`. Decision diamonds and start and end points keep Mermaid's
+default look.
+
 ## Adding a page
 
 1. Add it to `DEFAULT_PAGE_GROUPS` in `src/platform/handlers/PageNavigation.ts` (and to `PageId`), with `requires`

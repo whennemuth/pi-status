@@ -427,6 +427,36 @@ rendered pages are only those the user's roles allow (`PageNavigation.forActions
 read-only (no Save, no "Give roles to several people"). The implicit Preparer role is no longer offered as an assignable
 role. 24 tests pass.
 
+## Phase 0.5: Role guides
+
+**Goal:** a "Your role" page, below Home and shown to everyone, explaining what the signed-in person is expected to do
+and allowed to do, rich in diagrams.
+
+1. **Write the guides as Markdown** in `public/guides/`: an overview of how PI status works (for everyone) and one guide
+   per role (Preparer, Submitter, Reviewer, Final approver, OR staffer, Status viewer, Admin). Each covers what the
+   person is expected to do, what they may do and where, and what is out of their reach and who handles it. Diagrams
+   are Mermaid code blocks, which VS Code and GitHub also draw, so the files can be reviewed as they are.
+2. **Review the guides** before building the page.
+3. **Build the page.** At build time (`scripts/BuildTemplates.ts`), the `marked` library converts each guide's
+   Markdown to HTML, leaving each Mermaid block as its source in `<pre class="mermaid">`; the guides are embedded with
+   the templates. Locally they're converted on each page load. In the browser, the official Mermaid.js (a pinned
+   version, from the same CDN as Bootstrap) draws the diagrams. The page shows the overview and the guide for each role
+   the user holds (the impersonated person's while impersonating).
+4. **Keep the guides current:** any later change to what a role does updates its guide in the same change.
+
+**Done when:** the guides are reviewed, and "Your role" shows each role its own guides with their diagrams drawn.
+
+**Status: step 1 done (2026-12-01).** `public/guides/`: `overview.md` and one guide per role (`preparer`, `submitter`,
+`reviewer`, `final-approver`, `or-staffer`, `status-viewer`, `admin`), 25 diagrams, all checked with Mermaid 11.4.1's
+parser (the version the page pins). Review (step 2) is still open: the files can be changed at any time.
+
+**Step 3 done (2026-12-01).** "Your role" sits below Home for everyone. `src/platform/services/Markdown.ts` converts the
+guides with `marked` (pinned to 15, the last release that also ships CommonJS, which Jest needs); `BuildTemplates`
+embeds them as `GUIDES`, and locally they're converted on each page load. `public/js/guides.js` loads Mermaid 11.4.1
+when the page is first shown and draws each guide's diagrams when its tab is shown. The tabs are the user's role
+guides, most capable first (the impersonated person's while impersonating), then the overview. 31 tests pass.
+The diagrams use a fixed color palette, each color with one meaning (README, "Diagram colors").
+
 ## Phase 1: Mockups on sample data
 
 **Goal:** every screen, clickable, on in-memory sample services, reviewed with the Office of Research, a department

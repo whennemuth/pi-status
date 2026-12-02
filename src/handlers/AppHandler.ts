@@ -21,6 +21,7 @@ import { PageNavigation } from '../platform/handlers/PageNavigation';
 import { Authenticator } from '../platform/services/Authentication';
 import { Request } from '../platform/services/Request';
 import { TemplateService } from '../platform/services/TemplateService';
+import { guidesFor } from '../services/Guides';
 import { ServiceProvider } from '../services/ServiceProvider';
 
 export const APP_TITLE = 'PI Status';
@@ -153,7 +154,7 @@ export const camelCaseAction = (action: Action): string =>
 /** The page frame (sidebar, top bar), with the pages the user may see rendered into it and the requested one (`?page=<id>`) shown */
 async function renderApp(request: Request, requestedPage: string | undefined, access: RequestAccess): Promise<LambdaFunctionUrlResult> {
   try {
-    const { actions } = await access.authorizer.effectivePermissions();
+    const { actions, roles } = await access.authorizer.effectivePermissions();
     const allowed = capabilities(actions, !!access.viewedAs);
     const viewedAs = access.viewedAs && await personLabel(access.viewedAs.buPrincipal!);
     const navigationBar = buildNavigationBar({
@@ -179,6 +180,9 @@ async function renderApp(request: Request, requestedPage: string | undefined, ac
       ...navigation.templateData(requestedPage),
       // The Audit trail page's action filter
       auditActions: ACTIONS,
+      // The Your role page: a guide per role held (the impersonated person's while impersonating), then the overview
+      guides: guidesFor(roles.map(role => role.name), TemplateService.getGuides()),
+      ...(viewedAs && { viewedAsLabel: viewedAs.label }),
       ...navigationBar,
       styles: TemplateService.getStyles(),
       scripts: TemplateService.getScripts()

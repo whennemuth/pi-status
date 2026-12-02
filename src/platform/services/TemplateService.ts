@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { isRunningInLambda } from '../Utils';
 import { InlineAsset, SCRIPTS, STYLESHEETS, TemplateName } from './AssetManifest';
+import type { ConvertedGuide } from './Markdown';
 
 const ROOT = join(__dirname, '../../..');
 
@@ -18,7 +19,14 @@ type TemplateConstants = {
   TEMPLATE_PARTIALS: Record<string, string>;
   CSS_ASSETS: Record<string, string>;
   JS_ASSETS: Record<string, string>;
+  GUIDES: Record<string, ConvertedGuide>;
 };
+
+/** public/guides/<name>.md */
+export const GUIDES_DIRECTORY = join(__dirname, '../../..', 'public', 'guides');
+
+/** Markdown files in the guides folder that aren't guides */
+export const NOT_GUIDES = ['CLAUDE.md', 'README.md'];
 
 const constants = (): TemplateConstants => require('../../handlers/TemplateConstants') as TemplateConstants;
 
@@ -52,5 +60,27 @@ export class TemplateService {
   static getScripts(): InlineAsset[] {
     const js = isRunningInLambda() ? constants().JS_ASSETS : undefined;
     return SCRIPTS.map(name => ({ name, code: js ? js[name] ?? '' : read('public', 'js', `${name}.js`) }));
+  }
+
+  /**
+   * Every guide in public/guides, converted to HTML (Markdown.ts), by file name without its extension: embedded at
+   * build time in Lambda, converted from the files on each call locally (so an edit shows on reload)
+   */
+  static getGuides(): Record<string, ConvertedGuide> {
+    if (isRunningInLambda()) {
+      return constants().GUIDES;
+    }
+    return TemplateService.convertGuides();
+  }
+
+  /** Read and convert public/guides/*.md (also how BuildTemplates embeds them) */
+  static convertGuides(): Record<string, ConvertedGuide> {
+    // Required here, not imported: marked is needed only where the guides are converted
+    const { convertGuide } = require('./Markdown') as typeof import('./Markdown');
+    return Object.fromEntries(readdirSync(GUIDES_DIRECTORY)
+      // Every Markdown file is a guide, except the folder's own notes
+      .filter(file => file.endsWith('.md') && !NOT_GUIDES.includes(file))
+      .sort()
+      .map(file => [file.replace(/\.md$/, ''), convertGuide(readFileSync(join(GUIDES_DIRECTORY, file), 'utf-8'))]));
   }
 }

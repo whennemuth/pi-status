@@ -9,9 +9,9 @@ const actionsOf = (...roles: string[]) => {
 };
 
 describe('the pages a user sees (PLAN.md A3: the UI omits what the roles do not allow)', () => {
-  it('shows a Preparer only Home, with no empty Administration group', () => {
+  it('shows a Preparer only Home and Your role, with no empty Administration group', () => {
     const navigation = PageNavigation.forActions(actionsOf('Preparer'));
-    expect(navigation.pageIds).toEqual(['home']);
+    expect(navigation.pageIds).toEqual(['home', 'role']);
     expect(navigation.navigationGroups().map(group => group.label)).toEqual([undefined]);
   });
 
