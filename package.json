@@ -1,0 +1,41 @@
+{
+  "name": "pi-status",
+  "version": "0.1.0",
+  "scripts": {
+    "build:templates": "tsx scripts/BuildTemplates.ts",
+    "build": "npm run build:templates && tsc",
+    "watch": "tsc -w",
+    "test": "jest",
+    "dev": "tsx scripts/LocalLaunch.ts",
+    "dev:watch": "tsx watch --clear-screen=false scripts/LocalLaunch.ts",
+    "cdk": "cdk"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.15.0",
+    "@swc/jest": "^0.2.39",
+    "@types/express": "^4.17.25",
+    "@types/html-minifier-terser": "^7.0.2",
+    "@types/jest": "^30",
+    "@types/mustache": "^4.2.6",
+    "@types/node": "^24.10.1",
+    "aws-cdk": "2.1149.0",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "html-minifier-terser": "^7.2.0",
+    "jest": "^30",
+    "marked": "^15.0.12",
+    "terser": "^5.51.4",
+    "tsx": "^4.23.0",
+    "typescript": "~7.0.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1183.0",
+    "@aws-sdk/lib-dynamodb": "^3.1183.0",
+    "aws-cdk-lib": "^2.277.0",
+    "constructs": "^10.5.0",
+    "integration-huron-person": "https://simple-npm-package-bucket.s3.us-east-1.amazonaws.com/dynamodb/integration-huron-person-1.1.0.tgz",
+    "mustache": "^4.2.0",
+    "shibboleth-sp": "https://simple-npm-package-bucket.s3.us-east-1.amazonaws.com/shibboleth-sp/shibboleth-sp-1.3.0.tgz",
+    "shibboleth-sp-at-edge": "https://simple-npm-package-bucket.s3.us-east-1.amazonaws.com/shibboleth-sp-at-edge/shibboleth-sp-at-edge-2.2.0.tgz"
+  }
+}

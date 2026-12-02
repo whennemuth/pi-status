@@ -1,0 +1,53 @@
+{
+  "STACK_ID": "pi-status",
+  "ACCOUNT": "123456789012",
+  "REGION": "us-east-2",
+  "TAGS": {
+    "Service": "research-administration",
+    "Function": "pi-status",
+    "Landscape": "example"
+  },
+  "LABEL": "Example",
+  "LANDSCAPE_TONE": "test",
+  "isDefault": false,
+  "DNS": {
+    "hostedZone": "cssnprd.warhen.work",
+    "certificateARN": "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+  },
+  "ORIGIN": {
+    "originType": "function-url",
+    "httpsPort": 443,
+    "subdomain": "example.pi-status.huron.cssnprd.warhen.work",
+    "appAuthorization": true
+  },
+  "APP_LOGIN_HEADER": "SHIB-HANDLER",
+  "APP_LOGOUT_HEADER": "SHIB-IDP-LOGOUT",
+  "SHIBBOLETH": {
+    "entityId": "https://*.example.edu/shibboleth",
+    "idpCert": "PLACEHOLDER-IDP-CERTIFICATE",
+    "entryPoint": "https://idp.example.edu/idp/profile/SAML2/Redirect/SSO",
+    "logoutUrl": "https://idp.example.edu/idp/profile/Logout",
+    "secret": {
+      "secretArn": "arn:aws:secretsmanager:us-east-2:123456789012:secret:example-shibboleth-keys",
+      "refreshInterval": "3600",
+      "samlPrivateKeySecretFld": "samlPrivateKey",
+      "samlCertSecretFld": "samlCert",
+      "jwtPrivateKeySecretFld": "jwtPrivateKey",
+      "jwtPublicKeySecretFld": "jwtPublicKey"
+    }
+  },
+  "EMAIL": {
+    "domain": "example.pi-status.huron.cssnprd.warhen.work",
+    "fromAddress": "noreply@example.pi-status.huron.cssnprd.warhen.work"
+  },
+  "INTEGRATION_CONFIG_SECRET_NAME": "example/integration-config",
+  "SEED": {
+    "admins": ["bugs"],
+    "directory": [
+      { "unit": "ACME-ANIM", "unitName": "Department of Animation", "role": "Chair", "buPrincipal": "bugs", "name": "Bugs Bunny", "email": "bugs@example.edu" },
+      { "unit": "ACME-ANIM", "unitName": "Department of Animation", "role": "UnitSubmitter", "buPrincipal": "porky", "name": "Porky Pig", "email": "porky@example.edu" },
+      { "unit": "ACME-ARTS", "unitName": "College of Cartoon Arts", "role": "Dean", "buPrincipal": "daffy", "name": "Daffy Duck", "email": "daffy@example.edu" },
+      { "unit": "ACME-ARTS", "unitName": "College of Cartoon Arts", "role": "Dean", "buPrincipal": "tweety", "name": "Tweety Bird", "email": "tweety@example.edu", "delegateOf": "daffy" }
+    ]
+  }
+}
