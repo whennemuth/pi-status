@@ -19,7 +19,7 @@ export type PageDefinition = {
   icon: string;
   /**
    * The actions that make the page useful: it is listed (and rendered) only for a user holding at least one of them
-   * (PLAN.md A3: the UI omits what the roles don't allow). Absent: every signed-in user sees it.
+   * (the UI omits what the roles don't allow). Absent: every signed-in user sees it.
    */
   requires?: Action[];
 };
@@ -50,7 +50,7 @@ export const DEFAULT_PAGE_GROUPS: PageGroupDefinition[] = [
   {
     pages: [
       { id: 'home', label: 'Home', icon: 'fa-house' },
-      // The role guides (PLAN.md, Phase 0.5): everyone has at least the implicit Preparer role
+      // The role guides: everyone has at least the implicit Preparer role
       { id: 'role', label: 'Your role', icon: 'fa-circle-info' },
     ]
   },

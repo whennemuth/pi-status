@@ -14,7 +14,7 @@ describe('the CDK app', () => {
     const { context } = loadContext('no-such-landscape');
     const app = new cdk.App();
     const stack = new PiStatusStack(app, `${context.STACK_ID}-${context.TAGS.Landscape}`, { context });
-    // Empty until Phase 4; this proves the context types and the stack wire together
+    // Still empty; this proves the context types and the stack wire together
     expect(Template.fromStack(stack).toJSON()).toBeDefined();
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Which guides the "Your role" page shows (PLAN.md, Phase 0.5): one per role the user holds (the impersonated person's
+ * Which guides the "Your role" page shows: one per role the user holds (the impersonated person's
  * while impersonating), most capable role first, then the overview of how PI status works.
  */
 import type { ConvertedGuide } from '../platform/services/Markdown';

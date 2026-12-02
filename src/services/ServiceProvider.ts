@@ -3,8 +3,8 @@
  * LOCAL_OFFLINE=true), each is an in-memory stand-in seeded with sample data, so nothing needs AWS. Otherwise the
  * DynamoDB-backed implementations are used, with table names from the environment the stack sets.
  *
- * Patterned on integration-huron-person-fargate/dashboard/src/services/ServiceProvider.ts. Phase 1 adds the
- * application services (interfaces in ServiceTypes.ts) with offline implementations.
+ * Patterned on integration-huron-person-fargate/dashboard/src/services/ServiceProvider.ts. Each application
+ * service, as it is added, gets an interface in ServiceTypes.ts and an offline implementation.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { AuditStore, DynamoDbAuditStore, InMemoryAuditStore } from '../platform/audit/AuditStore';

@@ -6,8 +6,8 @@ import { IContext } from './IContext';
 export type LoadedContext = { context: IContext; file: string; example: boolean };
 
 /**
- * The context for a landscape: `context/<landscape>.context.json`, else `context/context.json`. Both are git-ignored
- * (PLAN.md, A12). With neither, `context/example.context.json` is used, with a warning, so a fresh clone can still
+ * The context for a landscape: `context/<landscape>.context.json`, else `context/context.json`. Both are git-ignored.
+ * With neither, `context/example.context.json` is used, with a warning, so a fresh clone can still
  * synthesize; it holds placeholder values only and must never be deployed.
  */
 export const loadContext = (landscape?: string, directory: string = __dirname): LoadedContext => {

@@ -6,7 +6,7 @@ import { RoutePermission } from '../authorization/RoutePermissions';
 import { ANONYMOUS, AuditEntry, AuditStore } from './AuditStore';
 
 /**
- * The actions whose allowed requests are audited (PLAN.md A3: every change, and every read of an application's
+ * The actions whose allowed requests are audited (every change, and every read of an application's
  * details or attachments). audit:read and reports:read aren't (noise), nor are access:admin's reads.
  */
 export const AUDITED_WHEN_ALLOWED: readonly Action[] = [

@@ -1,5 +1,5 @@
 /**
- * The Your role page (PLAN.md, Phase 0.5): the guides' text arrives as HTML, converted at build time, and their
+ * The Your role page: the guides' text arrives as HTML, converted at build time, and their
  * diagrams as Mermaid source in <pre class="mermaid">, which the official Mermaid.js draws here.
  *
  * Mermaid is loaded only when the page is first shown (it's large, and most page loads don't need it), and a guide's

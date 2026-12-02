@@ -59,7 +59,7 @@ class WhoAmI {
     }
 
     static hasNoRole(me) {
-        // Every signed-in user holds the implicit Preparer role (PLAN.md A3): only that counts as no role
+        // Every signed-in user holds the implicit Preparer role: only that counts as no role
         return !! me && me.signedIn && ! me.publicMode && (me.roles || []).every(role => role.name === WhoAmI.IMPLICIT_ROLE);
     }
 

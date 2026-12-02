@@ -1,5 +1,5 @@
 /**
- * Converts a guide's Markdown to HTML (PLAN.md, Phase 0.5), at build time (scripts/BuildTemplates.ts) and, locally, on
+ * Converts a guide's Markdown to HTML, at build time (scripts/BuildTemplates.ts) and, locally, on
  * each page load (TemplateService). Only the text is converted: a ```mermaid block is passed through as its source in
  * `<pre class="mermaid">`, which the official Mermaid.js draws in the browser (public/js/guides.js). The guides are the
  * project's own files, so their HTML is trusted.

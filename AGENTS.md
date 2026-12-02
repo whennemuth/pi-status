@@ -38,8 +38,8 @@ read a whole README into context or re-read a section you have already read.
 
 The project's own memory is in `CLAUDE.md` at the root (rules, gotchas, related projects) and in the `CLAUDE.md` of
 `src/`, `src/platform/`, `public/`, `public/guides/` and `scripts/`, each holding only that directory's gotchas and
-linking to PLAN.md and the README for the rest. Read the root one first, then the one for the directory you're
-working in. Keep them, `PLAN.md` and the README current as the code changes.
+linking to the README for the rest. Read the root one first, then the one for the directory you're working
+in. Keep them and the README current as the code changes.
 
 ## More resources
 

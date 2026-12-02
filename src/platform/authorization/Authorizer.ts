@@ -1,4 +1,4 @@
-/* Copied from integration-huron-person-fargate/dashboard/src/authorization/Authorizer.ts; changed: adds the catalog's implicit roles (PLAN.md A3). */
+/* Copied from integration-huron-person-fargate/dashboard/src/authorization/Authorizer.ts; changed: adds the catalog's implicit roles. */
 import { Action, ACTIONS } from './Actions';
 import { Principal } from './Principal';
 import { Role } from './Role';

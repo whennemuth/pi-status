@@ -1,9 +1,9 @@
 /**
  * Adapted from integration-huron-person-fargate/dashboard/src/authorization/Actions.ts.
  *
- * What a signed-in user may be allowed to do (PLAN.md, A3). A route, or a choice within a request, needs exactly one
+ * What a signed-in user may be allowed to do. A route, or a choice within a request, needs exactly one
  * action; a role grants it through one of its policies. Actions on an application are further limited by unit in the
- * domain layer (Phase 2): a Reviewer acts only on applications whose route names them.
+ * domain layer (still to be built): a Reviewer acts only on applications whose route names them.
  */
 export const ACTIONS = [
   /** Prepare a draft application for someone else (any signed-in BU user) */

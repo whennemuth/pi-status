@@ -2,7 +2,7 @@
  * Decides how the local server runs, from scripts/LocalLaunch.env (optional) and the command-line flags, without
  * side effects (so it can be tested). A smaller version of
  * integration-huron-person-fargate/dashboard/scripts/LocalLaunchOptions.ts: offline only for now. Running against a
- * deployed landscape (looking up its Lambda's environment) comes with the first deployment (PLAN.md, Phase 4).
+ * deployed landscape (looking up its Lambda's environment) comes with the first deployment.
  *
  * Flags, after `npm run dev --`:
  *   --auth <none|local>     public mode, or signed in as the local user (default: local)
@@ -31,7 +31,7 @@ export class LocalLaunchOptions {
   constructor(private readonly settings: Record<string, string>, args: string[]) {
     const flags = LocalLaunchOptions.parseFlags(args);
     if ((flags.offline ?? settings.OFFLINE ?? 'true') !== 'true') {
-      throw new Error('Only offline local runs are supported until the first deployment (PLAN.md, Phase 4)');
+      throw new Error('Only offline local runs are supported until the first deployment');
     }
     const authentication = flags.auth ?? settings.AUTHENTICATION ?? 'local';
     if (authentication !== 'none' && authentication !== 'local') {

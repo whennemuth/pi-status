@@ -5,7 +5,7 @@ import { IContext } from '../context/IContext';
 export type PiStatusStackProps = cdk.StackProps & { context: IContext };
 
 /**
- * One landscape's stack. Empty until Phase 4 (PLAN.md), which adds the Shibboleth distribution, the Function URL,
+ * One landscape's stack. Empty until the deployment work adds the Shibboleth distribution, the Function URL,
  * the tables, the attachment bucket, the scheduler, SES and DNS.
  */
 export class PiStatusStack extends cdk.Stack {

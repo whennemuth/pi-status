@@ -57,7 +57,7 @@ const App = {
     pages: {},
 
     /**
-     * Whether the user's roles grant this action (PLAN.md A3: the UI omits what the roles don't allow). Build a control
+     * Whether the user's roles grant this action (the UI omits what the roles don't allow). Build a control
      * only when this is true; the API checks every request again. From <body data-actions>, rendered by the server.
      */
     can(action) {

@@ -3,8 +3,8 @@
  *
  * Adapted from integration-huron-person-fargate/dashboard/src/handlers/DashboardHandler.ts: the same sequence (origin
  * verification, authentication, one authorization gate that denies by default, routing, and the audit trail) with
- * the dashboard's own routes replaced by this app's. Phase 0 serves the page frame, who-am-I, impersonation, access
- * administration and the audit trail.
+ * the dashboard's own routes replaced by this app's: the page frame, who-am-I, impersonation, access
+ * administration, the audit trail and the role guides.
  */
 import Mustache from 'mustache';
 import { AuditError } from '../platform/audit/AuditStore';
@@ -135,7 +135,7 @@ async function route(request: Request, access: RequestAccess, audit: AuditTrail)
 }
 
 /**
- * What the page may offer the user (PLAN.md A3: the UI omits what the roles don't allow): the actions their roles grant
+ * What the page may offer the user (the UI omits what the roles don't allow): the actions their roles grant
  * (the impersonated person's while impersonating), as `can.<action in camelCase>` flags for templates
  * (`{{#can.accessAdmin}}…{{/can.accessAdmin}}`), and whether they may change anything at all (not while impersonating,
  * which is viewing only: `{{#mayChange}}…{{/mayChange}}`). The page scripts get the same through `App.can()` and

@@ -1,7 +1,7 @@
 # PI Status Request App
 
 An adjunct to the research-administration platform (HRS/Huron) for applying for, reviewing and tracking Principal
-Investigator status. The plan is in [PLAN.md](PLAN.md); this file covers working on the code.
+Investigator status. This file covers working on the code.
 
 ## Run it locally
 
@@ -39,14 +39,14 @@ npx cdk synth      # -c landscape=<name> reads context/<name>.context.json
 | `context/` | `IContext.ts`, the loader, and `example.context.json`. Real context files are git-ignored |
 | `src/platform/` | Pieces copied from `integration-huron-person-fargate/dashboard` and adapted (each file names its source): authorization, audit, origin verification, templates, local server |
 | `src/handlers/` | The Lambda handler |
-| `src/services/` | `ServiceProvider` and, from Phase 1, the application services |
-| `src/domain/` | The workflow rules (Phase 2) |
+| `src/services/` | `ServiceProvider`, and the application services as they are added |
+| `src/domain/` | The workflow rules (still to be written) |
 | `templates/`, `public/` | The page frame, one partial per page (`templates/partials/<id>-page.mustache`), CSS and page scripts. Scripts load in `src/platform/services/AssetManifest.ts` order |
 | `scripts/` | `BuildTemplates.ts`, the local launcher and local sign-in |
 
 ## Authorization: twice
 
-The UI omits what the user's roles don't allow, and the API refuses it as well (PLAN.md, A3):
+The UI omits what the user's roles don't allow, and the API refuses it as well:
 - a page is listed and rendered only if the user holds one of the actions in its `requires`;
 - a template wraps a control in `{{#can.applicationDecide}}…{{/can.applicationDecide}}` (each action in camelCase),
   and a change control also in `{{#mayChange}}…{{/mayChange}}` (false while impersonating);

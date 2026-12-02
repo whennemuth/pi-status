@@ -44,11 +44,11 @@ export const pruneCoveredRoles = (catalog: RoleCatalog, names: string[]): Pruned
 };
 
 /**
- * The roles, policies and actions of PLAN.md A3, defined in code. A table-backed catalog could replace it behind
+ * The app's roles, policies and actions, defined in code. A table-backed catalog could replace it behind
  * RoleCatalog without changing anything else.
  *
- * Phase 0 keeps Submitter and Reviewer as assignable roles so the mockups can switch between them; in Phase 2 they
- * come from the approver directory instead (a person is a unit's submitter or reviewer because the directory says so).
+ * Submitter and Reviewer are assignable roles for now, so the mockups can switch between them; once the workflow
+ * rules are built, they come from the approver directory instead (a person is a unit's submitter or reviewer because the directory says so).
  */
 export class StaticRoleCatalog implements RoleCatalog {
   static readonly POLICIES = {
@@ -62,7 +62,7 @@ export class StaticRoleCatalog implements RoleCatalog {
     AuditReview: new Policy('AuditReview', 'Read the audit trail', ['audit:read'])
   };
 
-  /** Every signed-in user holds it without an assignment (PLAN.md A3: any BU user may prepare) */
+  /** Every signed-in user holds it without an assignment (any BU user may prepare) */
   static readonly IMPLICIT_ROLE = 'Preparer';
 
   private readonly roles: Role[];

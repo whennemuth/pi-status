@@ -10,7 +10,7 @@ cdk.out
 # Page scripts are source, unlike compiled JavaScript
 !public/js/*.js
 
-# Context files hold real names, emails and ARNs; only the placeholder example is committed (PLAN.md, A12)
+# Context files hold real names, emails and ARNs; only the placeholder example is committed
 context/*.json
 !context/example.context.json
 
@@ -18,3 +18,6 @@ context/*.json
 scripts/LocalLaunch.env
 .env
 src/handlers/TemplateConstants.ts
+
+# The untracked directory
+untracked/
